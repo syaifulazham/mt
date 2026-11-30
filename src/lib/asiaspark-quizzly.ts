@@ -332,26 +332,40 @@ export type QuizzlyAttempt = {
 };
 
 /**
- * Submitted attempts at one quiz within one competition session (all pages,
- * GET /api/v1/sessions with cursor paging). Carries the score, which the
- * progress call above deliberately doesn't. Scoped to one quiz: a whole
- * session can hold far too many attempts to page through per request.
+ * Submitted attempts at one quiz within one competition session (GET
+ * /api/v1/sessions). Carries the score, which the progress call above
+ * deliberately doesn't. Scoped to one quiz: a whole session can hold far too
+ * many attempts to page through per request.
+ *
+ * Paged by time, not by Quizzly's cursor: its `next_cursor` (a session id)
+ * returns overlapping pages and then an empty one, so attempts older than the
+ * first ~200–300 never arrived (submitted in Quizzly, no score in MT). Pages
+ * come newest first; each next page asks for attempts submitted before the
+ * oldest one seen (+1 ms, deduplicated, so ties at the boundary are kept).
  */
 export async function quizzlyQuizAttempts(sessionId: string, quizId: string): Promise<QuizzlyAttempt[]> {
-  const all: QuizzlyAttempt[] = [];
-  let cursor: string | null = null;
-  for (let guard = 0; guard < 50; guard++) {
+  const PAGE = 200; // Quizzly's per-request cap
+  const all = new Map<string, QuizzlyAttempt>();
+  let before: string | null = null;
+  for (let guard = 0; guard < 200; guard++) {
     const qs = new URLSearchParams({
-      competition_session_id: sessionId, quiz_id: quizId, state: "submitted", limit: "200",
-      ...(cursor ? { cursor } : {}),
+      competition_session_id: sessionId, quiz_id: quizId, state: "submitted", limit: String(PAGE),
+      ...(before ? { submitted_before: before } : {}),
     });
-    const page: { data?: QuizzlyAttempt[]; pagination?: { next_cursor: string | null; has_more: boolean } } =
-      await req(`/api/v1/sessions?${qs}`);
-    all.push(...(page.data ?? []));
-    if (!page.pagination?.has_more || !page.pagination.next_cursor) break;
-    cursor = page.pagination.next_cursor;
+    const page: { data?: QuizzlyAttempt[] } = await req(`/api/v1/sessions?${qs}`);
+    const rows = page.data ?? [];
+    for (const a of rows) all.set(a.session_id, a);
+    if (rows.length < PAGE) break;
+    const oldest = rows.reduce<number>((m, a) => {
+      const t = a.timing.submitted_at ? Date.parse(a.timing.submitted_at) : NaN;
+      return Number.isFinite(t) && t < m ? t : m;
+    }, Infinity);
+    if (!Number.isFinite(oldest)) break;
+    const next = new Date(oldest + 1).toISOString();
+    if (next === before) break; // a full page within one millisecond: nothing further to ask for
+    before = next;
   }
-  return all;
+  return [...all.values()];
 }
 
 /** Confirms the key and reports its effective scopes — useful for diagnosis. */
