@@ -26,7 +26,7 @@ type Job = {
   createdBy: string | null; createdAt: string; completedAt: string | null; eventName: string | null;
   config: { label?: string; cardColor?: string; eventId?: string; eventIds?: string[]; onePerCompetition?: boolean; eventRules?: Record<string, EventRule>; competitionCodes?: string[]; attendedOnly?: boolean; rankFrom?: number; rankTo?: number;
             verifiedOnly?: boolean; contingentType?: string; eventNameOverride?: string; rowCount?: number;
-            resultsBy?: ResultsBy; rankByGrade?: boolean;
+            resultsBy?: ResultsBy; rankByGrade?: boolean; rankByGradeCodes?: string[];
             distributionLevel?: DistLevel };
 };
 type ResultsBy = "CONFIG" | "NATIONAL" | "STATE" | "INTERNATIONAL";
@@ -132,7 +132,7 @@ function describe(j: Job, withResultsBy = true) {
   if (j.eventName) parts.push(j.eventName);
   if (RESULT_WINNERS.includes(j.source) || j.source === "EVENT_WINNERS_PREGEN") {
     if (withResultsBy) parts.push(RESULTS_BY_SHORT[c.resultsBy ?? "NATIONAL"]);
-    if (c.rankByGrade) parts.push("Ikut darjah/tingkatan");
+    if (c.rankByGrade) parts.push(`Ikut darjah/tingkatan: ${c.rankByGradeCodes?.length ? c.rankByGradeCodes.join(", ") : "semua pertandingan"}`);
     parts.push(`Kedudukan ${c.rankFrom ?? 1} – ${c.rankTo ?? 3}${c.verifiedOnly === false ? " · termasuk belum disahkan" : ""}`);
   }
   if (RESULT_WINNERS.includes(j.source) || j.source === "EVENT_WINNERS_PREGEN") {
@@ -195,6 +195,8 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
   const [verifiedOnly, setVerifiedOnly] = useState(c?.verifiedOnly ?? true);
   const [resultsBy, setResultsBy] = useState<ResultsBy>(c?.resultsBy ?? "CONFIG");
   const [rankByGrade, setRankByGrade] = useState(c?.rankByGrade ?? false);
+  // Competitions ranked by grade; null = not picked yet (all in scope).
+  const [gradeCodesPick, setGradeCodesPick] = useState<string[] | null>(c?.rankByGradeCodes?.length ? c.rankByGradeCodes : null);
   const [contingentType, setContingentType] = useState(c?.contingentType ?? "");
   const [customText, setCustomText] = useState("");
   const [eventNameOverride, setOverride] = useState(c?.eventNameOverride ?? "");
@@ -255,7 +257,8 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
                   attendedOnly: chosenEvents[0] ? ruleOf(chosenEvents[0]).attendedOnly : attendedOnly,
                   eventRules: participation || winnersLike ? Object.fromEntries(chosenEvents.map(id => [id, ruleOf(id)])) : undefined,
                   rankFrom, rankTo, verifiedOnly, resultsBy,
-                  rankByGrade: RESULT_WINNERS.includes(source as Source) && resultsBy !== "INTERNATIONAL" && rankByGrade,
+                  rankByGrade: gradeEnabled,
+                  rankByGradeCodes: gradeEnabled ? gradeCodes : undefined,
                   contingentType, eventNameOverride, distributionLevel,
                   rows: source === "CUSTOM" ? customRows : undefined },
       }) });
@@ -265,7 +268,10 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
   }
 
   const sel = "h-9 rounded-md border bg-white px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-200";
-  const ready = templateId && source && (!needsEvent || chosenEvents.length > 0) && (source !== "CUSTOM" || customRows.length > 0 || (!!editing && editing.source === "CUSTOM")) && (!winnersLike || rankTo >= rankFrom) && !(source === "EVENT_WINNERS_PREGEN" && resultsBy === "INTERNATIONAL");
+  const gradeEnabled = RESULT_WINNERS.includes(source as Source) && resultsBy !== "INTERNATIONAL" && rankByGrade;
+  const gradeInScope = codes.length ? codes : competitions.map(c => c.code);
+  const gradeCodes = (gradeCodesPick ?? gradeInScope).filter(x => gradeInScope.includes(x));
+  const ready = (!gradeEnabled || gradeCodes.length > 0) && templateId && source && (!needsEvent || chosenEvents.length > 0) && (source !== "CUSTOM" || customRows.length > 0 || (!!editing && editing.source === "CUSTOM")) && (!winnersLike || rankTo >= rankFrom) && !(source === "EVENT_WINNERS_PREGEN" && resultsBy === "INTERNATIONAL");
 
   return (
     <div className={cn("rounded-xl border bg-white p-5 shadow-sm", base && "border-sky-300 ring-2 ring-sky-100")}>
@@ -517,6 +523,37 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
                           : resultsBy === "CONFIG" ? "Ikut konfigurasi pertandingan (Pertandingan → Kedudukan ikut darjah)."
                           : "Kedudukan tidak diasingkan mengikut darjah / tingkatan."}
                       </span>
+                    </div>
+                  )}
+                  {gradeEnabled && (
+                    <div className="flex flex-wrap items-start gap-2 text-xs">
+                      <span className="w-28 pt-1 text-zinc-500">Pertandingan ikut darjah</span>
+                      <div className="flex max-w-xl flex-1 flex-col gap-1">
+                        <div className="flex flex-wrap gap-1">
+                          {gradeInScope.map(code => {
+                            const on = gradeCodes.includes(code);
+                            const comp = competitions.find(c => c.code === code);
+                            return (
+                              <button key={code} type="button" title={comp?.name}
+                                onClick={() => setGradeCodesPick(prev => {
+                                  const cur = (prev ?? gradeInScope).filter(x => gradeInScope.includes(x));
+                                  return cur.includes(code) ? cur.filter(x => x !== code) : [...cur, code];
+                                })}
+                                className={cn("rounded-full border px-2 py-0.5 font-mono text-[11px]",
+                                  on ? "border-indigo-600 bg-indigo-600 text-white" : "bg-white text-zinc-500 hover:bg-zinc-50")}>
+                                {code}
+                              </button>
+                            );
+                          })}
+                          <button type="button" onClick={() => setGradeCodesPick(gradeInScope)} className="ml-1 text-[11px] text-sky-700 hover:underline">Semua</button>
+                          <button type="button" onClick={() => setGradeCodesPick([])} className="text-[11px] text-zinc-400 hover:underline">Kosongkan</button>
+                        </div>
+                        <span className={gradeCodes.length ? "text-zinc-400" : "text-red-600"}>
+                          {gradeCodes.length
+                            ? `${gradeCodes.length} daripada ${gradeInScope.length} pertandingan dikira ikut darjah; yang lain ikut "Results by" di atas.`
+                            : "Pilih sekurang-kurangnya satu pertandingan."}
+                        </span>
+                      </div>
                     </div>
                   )}
                   <div className="flex items-center gap-2 text-xs">

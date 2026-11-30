@@ -103,6 +103,8 @@ export type GeneratorConfig = {
    * per grade. A team's grade is its highest member's.
    */
   rankByGrade?: boolean;
+  /** The competition codes rankByGrade applies to (absent = all of the generator's). */
+  rankByGradeCodes?: string[];
   contingentType?: string;             // ALL_REGISTERED: SCHOOL | HIGHER | INDEPENDENT | INTERNATIONAL
   rows?: CustomRow[];                  // CUSTOM
   /** Printed instead of the event's own name. */
@@ -183,6 +185,8 @@ export function normalizeConfig(source: GeneratorSource, raw: GeneratorConfig | 
     verifiedOnly:      raw?.verifiedOnly !== false,
     resultsBy:         RESULTS_BY.includes(raw?.resultsBy as ResultsBy) ? raw!.resultsBy : "NATIONAL",
     rankByGrade:       WINNER_SOURCES.includes(source) && !!raw?.rankByGrade || undefined,
+    rankByGradeCodes:  WINNER_SOURCES.includes(source) && raw?.rankByGrade && raw.rankByGradeCodes?.length
+      ? [...new Set(raw.rankByGradeCodes.filter(c => typeof c === "string" && c))] : undefined,
     contingentType:    raw?.contingentType || undefined,
     rows:              source === "CUSTOM" ? (raw?.rows ?? []).slice(0, 20000) : undefined,
     eventNameOverride: raw?.eventNameOverride?.trim() || undefined,
@@ -476,7 +480,10 @@ async function resolveOne(
     // Rank by class grade — the generator's own switch, or with "ikut
     // konfigurasi" the competition's (Pertandingan → Kedudukan ikut darjah).
     // Each team's grade is its highest member's (individual: the participant's own).
-    const gradedFor = (r: { rankByGrade: boolean }) => !intl && (!!cfg.rankByGrade || ((cfg.resultsBy ?? "CONFIG") === "CONFIG" && r.rankByGrade));
+    // The generator's switch covers only its listed competitions (none listed = all).
+    const gradedFor = (r: { rankByGrade: boolean; code: string }) => !intl && (
+      (!!cfg.rankByGrade && (!cfg.rankByGradeCodes?.length || cfg.rankByGradeCodes.includes(r.code)))
+      || ((cfg.resultsBy ?? "CONFIG") === "CONFIG" && r.rankByGrade));
     const byGrade = results.some(gradedFor);
     type Grade = { key: string; label: string };
     const teamGrade = new Map<string, Grade>();
