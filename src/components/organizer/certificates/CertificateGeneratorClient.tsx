@@ -10,6 +10,7 @@ import { GENERATOR_GROUP_COOKIE } from "./generatorCookie";
 import { PregenLinkDialog } from "./PregenLinkDialog";
 import { GeneratorSampleDialog } from "./GeneratorSampleDialog";
 import { GeneralParticipationSection } from "./GeneralParticipationSection";
+import { RegenerateByRequestDialog } from "./RegenerateByRequestDialog";
 
 // Certificates → Generator. A generator = template + recipient data
 // (event participants / event winners / all registered / custom) + settings.
@@ -22,7 +23,7 @@ type Job = {
   id: string; templateId: string; templateName: string; templateType: string | null; source: Source; status: string;
   total: number; created: number; skipped: number; error: string | null;
   createdBy: string | null; createdAt: string; completedAt: string | null; eventName: string | null;
-  config: { eventId?: string; eventIds?: string[]; onePerCompetition?: boolean; eventRules?: Record<string, EventRule>; competitionCodes?: string[]; attendedOnly?: boolean; rankFrom?: number; rankTo?: number;
+  config: { label?: string; eventId?: string; eventIds?: string[]; onePerCompetition?: boolean; eventRules?: Record<string, EventRule>; competitionCodes?: string[]; attendedOnly?: boolean; rankFrom?: number; rankTo?: number;
             verifiedOnly?: boolean; contingentType?: string; eventNameOverride?: string; rowCount?: number;
             resultsBy?: ResultsBy; rankByGrade?: boolean;
             distributionLevel?: DistLevel };
@@ -183,6 +184,7 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
   const [competitions, setCompetitions] = useState<Comp[]>([]);
   const [codes, setCodes] = useState<string[]>(c?.competitionCodes ?? []);
   const [onePerCompetition, setOnePerCompetition] = useState(c?.onePerCompetition ?? false);
+  const [label, setLabel] = useState(editing ? c?.label ?? "" : "");
   const [eventRules, setEventRules] = useState<Record<string, EventRule>>(c?.eventRules ?? {});
   // The old single switch: the default for events without a rule of their own.
   const attendedOnly = c?.attendedOnly ?? false;
@@ -247,7 +249,7 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
     try {
       await call(editing ? `${API}/${editing.id}` : API, { method: editing ? "PUT" : "POST", body: JSON.stringify({
         templateId, source,
-        config: { eventId: chosenEvents[0], eventIds: chosenEvents, onePerCompetition, competitionCodes: codes,
+        config: { label, eventId: chosenEvents[0], eventIds: chosenEvents, onePerCompetition, competitionCodes: codes,
                   attendedOnly: chosenEvents[0] ? ruleOf(chosenEvents[0]).attendedOnly : attendedOnly,
                   eventRules: participation || winnersLike ? Object.fromEntries(chosenEvents.map(id => [id, ruleOf(id)])) : undefined,
                   rankFrom, rankTo, verifiedOnly, resultsBy,
@@ -280,6 +282,12 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
           {initial.source === "CUSTOM" && " Senarai Custom perlu ditampal semula."}
         </p>
       )}
+      <div className="mb-3 space-y-1">
+        <p className="text-xs font-medium text-zinc-500">Label <span className="font-normal text-zinc-400">(pilihan — dipaparkan pada kad penjana)</span></p>
+        <input value={label} onChange={e => setLabel(e.target.value)} maxLength={120}
+          placeholder="cth. ASC — Pemenang ikut darjah (Kebangsaan)"
+          className="h-9 w-full max-w-xl rounded-md border bg-white px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-200" />
+      </div>
       <div className="flex flex-wrap items-start gap-3">
         <div className="space-y-1">
           <p className="text-xs font-medium text-zinc-500">Template</p>
@@ -593,6 +601,7 @@ export function CertificateGeneratorClient({ initialGroupBy = "none" }: { initia
   const [sampling, setSampling] = useState<Job | null>(null);
   const [running, setRunning] = useState<{ id: string; processed: number; total: number; created: number; skipped: number; updated: number } | null>(null);
   const [refresh, setRefresh] = useState(false);
+  const [regenOpen, setRegenOpen] = useState(false);
   const [err, setErr] = useState("");
   const [notice, setNotice] = useState("");
   const [groupBy, setGroupByState] = useState<GroupBy>(initialGroupBy);
@@ -671,11 +680,16 @@ export function CertificateGeneratorClient({ initialGroupBy = "none" }: { initia
             Jana rekod sijil daripada templat untuk peserta acara, pemenang acara, semua peserta berdaftar atau senarai sendiri.
           </p>
         </div>
-        {!creating && (
-          <Button onClick={() => { setDuplicateFrom(null); setEditingJob(null); setCreating(true); }} disabled={!templates.length}>
-            <Plus className="mr-1.5 h-4 w-4" /> Create New Generator
+        <div className="flex shrink-0 items-center gap-2">
+          <Button variant="outline" onClick={() => setRegenOpen(true)} disabled={!jobs.length || !!running}>
+            <RotateCcw className="mr-1.5 h-4 w-4" /> Regenerate by request
           </Button>
-        )}
+          {!creating && (
+            <Button onClick={() => { setDuplicateFrom(null); setEditingJob(null); setCreating(true); }} disabled={!templates.length}>
+              <Plus className="mr-1.5 h-4 w-4" /> Create New Generator
+            </Button>
+          )}
+        </div>
       </div>
 
       {!loading && !templates.length && (
@@ -729,6 +743,9 @@ export function CertificateGeneratorClient({ initialGroupBy = "none" }: { initia
             const pct = isRunning && running.total ? Math.round((running.processed / running.total) * 100) : j.status === "DONE" ? 100 : 0;
             return (
               <div key={j.id} className="rounded-xl border bg-white p-4 shadow-sm">
+                {j.config.label && (
+                  <h3 className="mb-2.5 border-b pb-2 text-sm font-semibold text-zinc-800">{j.config.label}</h3>
+                )}
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="w-64 min-w-0">
                     <p className="text-[11px] font-medium text-zinc-400">Template</p>
@@ -830,6 +847,13 @@ export function CertificateGeneratorClient({ initialGroupBy = "none" }: { initia
         </div>
       )}
 
+      {regenOpen && (
+        <RegenerateByRequestDialog
+          jobs={[...listJobs, ...(generalJob ? [generalJob] : [])]
+            .filter(j => j.source !== "EVENT_WINNERS_PREGEN")
+            .map(j => ({ id: j.id, templateName: j.templateName, source: j.source, sourceLabel: SOURCE_LABEL[j.source], eventName: j.eventName, label: j.config.label }))}
+          onClose={changed => { setRegenOpen(false); if (changed) load(); }} />
+      )}
       {linking && <PregenLinkDialog job={linking} onClose={() => { setLinking(null); load(); }} />}
       {sampling && <GeneratorSampleDialog job={sampling} onClose={() => setSampling(null)} />}
 

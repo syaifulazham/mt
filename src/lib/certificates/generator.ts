@@ -62,6 +62,8 @@ export type CustomRow = {
 };
 
 export type GeneratorConfig = {
+  /** The organizer's own name for this generator, shown on its card. */
+  label?: string;
   /** The first of eventIds (kept for older readers and single-event sources). */
   eventId?: string;
   /**
@@ -166,6 +168,7 @@ export function normalizeConfig(source: GeneratorSource, raw: GeneratorConfig | 
   if (ids.length > 1 && !MULTI_EVENT_SOURCES.includes(source))
     return { error: "Sumber data ini menyokong satu acara sahaja." };
   const cfg: GeneratorConfig = {
+    label:             raw?.label?.trim().slice(0, 120) || undefined,
     eventId:           ids[0],
     eventIds:          ids.length > 1 ? ids : undefined,
     onePerCompetition: ids.length > 1 && !!raw?.onePerCompetition || undefined,
