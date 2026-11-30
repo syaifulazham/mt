@@ -268,7 +268,9 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
   }
 
   const sel = "h-9 rounded-md border bg-white px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-200";
-  const gradeEnabled = RESULT_WINNERS.includes(source as Source) && resultsBy !== "INTERNATIONAL" && rankByGrade;
+  // Pre-event blanks can be printed per grade too (pregenSlots).
+  const gradeSource = winnersLike && resultsBy !== "INTERNATIONAL";
+  const gradeEnabled = gradeSource && rankByGrade;
   const gradeInScope = codes.length ? codes : competitions.map(c => c.code);
   const gradeCodes = (gradeCodesPick ?? gradeInScope).filter(x => gradeInScope.includes(x));
   const ready = (!gradeEnabled || gradeCodes.length > 0) && templateId && source && (!needsEvent || chosenEvents.length > 0) && (source !== "CUSTOM" || customRows.length > 0 || (!!editing && editing.source === "CUSTOM")) && (!winnersLike || rankTo >= rankFrom) && !(source === "EVENT_WINNERS_PREGEN" && resultsBy === "INTERNATIONAL");
@@ -508,7 +510,7 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
                         : "Kedudukan merentas semua negeri."}
                     </span>
                   </div>
-                  {RESULT_WINNERS.includes(source as Source) && resultsBy !== "INTERNATIONAL" && (
+                  {gradeSource && (
                     <div className="flex flex-wrap items-center gap-2 text-xs">
                       <span className="w-28 text-zinc-500">Rank by class grade?</span>
                       {([[false, "No"], [true, "Yes"]] as const).map(([v, l]) => (
@@ -519,7 +521,7 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
                         </button>
                       ))}
                       <span className="text-zinc-400">
-                        {rankByGrade ? "Kedudukan dikira semula dalam setiap darjah / tingkatan (cth. Asia Spark Quizzly). Pasukan: darjah tertinggi ahlinya. Medan {{class_grade}} mencetak darjah."
+                        {rankByGrade ? `Kedudukan dikira semula dalam setiap darjah / tingkatan (cth. Asia Spark Quizzly). Pasukan: darjah tertinggi ahlinya. Medan {{class_grade}} mencetak darjah.${source === "EVENT_WINNERS_PREGEN" ? " Sijil kosong dijana bagi setiap darjah pasukan berdaftar (walk-in tidak)." : ""}`
                           : resultsBy === "CONFIG" ? "Ikut konfigurasi pertandingan (Pertandingan → Kedudukan ikut darjah)."
                           : "Kedudukan tidak diasingkan mengikut darjah / tingkatan."}
                       </span>

@@ -44,6 +44,7 @@ import { computeCompetitionResults, internationalRankings, type RankingEntry } f
 import { compareScoreTime } from "@/lib/sharedRank";
 import { resolveResultScope } from "@/lib/resultScope";
 import { gradeOf, gradePrintLabel } from "@/lib/class-grade";
+import { gradesByTeam } from "@/lib/class-grade-server";
 import { allocateSerial, newUniqueCode } from "./serial";
 
 export const GENERATOR_SOURCES = ["EVENT_PARTICIPANTS", "EVENT_WINNERS", "EVENT_WINNERS_TRAINERS", "EVENT_WINNERS_SCHOOLS", "EVENT_WINNERS_PREGEN", "CONTINGENT_PARTICIPATION", "ALL_REGISTERED", "TRAINERS", "MANAGERS", "CUSTOM", "GENERAL"] as const;
@@ -145,6 +146,8 @@ export type Recipient = {
   classGrade?: string | null;
   /** EVENT_WINNERS: the state the rank is within ("-" = national) — matches a pre-event slot. */
   slotState?: string;
+  /** EVENT_WINNERS ranked by class grade: the grade key the rank is within — matches a pre-event slot. */
+  slotGrade?: string;
   /** Pre-event blanks are DRAFT (never on the portals); everything else READY. */
   status?: "DRAFT" | "READY";
   /** Extra meta stored with the certificate (pre-event slot details). */
@@ -152,7 +155,12 @@ export type Recipient = {
 };
 
 /** A pre-event slot: one blank certificate for competition × rank × state × team member. */
-export type PregenSlot = { compId: string; stateId: string | null; rank: number; member: number; walkIn?: boolean };
+/**
+ * A pre-event slot: one blank certificate for competition × state × rank ×
+ * team member — and × class grade (`grade` = its key, `gradeLabel` printed)
+ * for competitions ranked by grade.
+ */
+export type PregenSlot = { compId: string; stateId: string | null; rank: number; member: number; walkIn?: boolean; grade?: string; gradeLabel?: string };
 
 export const BATCH_SIZE = 250;
 
@@ -184,8 +192,8 @@ export function normalizeConfig(source: GeneratorSource, raw: GeneratorConfig | 
     rankTo:            raw?.rankTo ? Math.max(1, Math.floor(raw.rankTo)) : undefined,
     verifiedOnly:      raw?.verifiedOnly !== false,
     resultsBy:         RESULTS_BY.includes(raw?.resultsBy as ResultsBy) ? raw!.resultsBy : "NATIONAL",
-    rankByGrade:       WINNER_SOURCES.includes(source) && !!raw?.rankByGrade || undefined,
-    rankByGradeCodes:  WINNER_SOURCES.includes(source) && raw?.rankByGrade && raw.rankByGradeCodes?.length
+    rankByGrade:       GRADE_SOURCES.includes(source) && !!raw?.rankByGrade || undefined,
+    rankByGradeCodes:  GRADE_SOURCES.includes(source) && raw?.rankByGrade && raw.rankByGradeCodes?.length
       ? [...new Set(raw.rankByGradeCodes.filter(c => typeof c === "string" && c))] : undefined,
     contingentType:    raw?.contingentType || undefined,
     rows:              source === "CUSTOM" ? (raw?.rows ?? []).slice(0, 20000) : undefined,
@@ -228,6 +236,8 @@ export const MULTI_EVENT_SOURCES: GeneratorSource[] = ["EVENT_PARTICIPANTS", "EV
 export const PARTICIPATION_SOURCES: GeneratorSource[] = ["EVENT_PARTICIPANTS"];
 /** Pencapaian Acara: winners themselves, the winning teams' trainers, or their schools / contingents. */
 export const WINNER_SOURCES: GeneratorSource[] = ["EVENT_WINNERS", "EVENT_WINNERS_TRAINERS", "EVENT_WINNERS_SCHOOLS"];
+/** Sources that can rank by class grade (pre-event blanks are printed per grade). */
+const GRADE_SOURCES: GeneratorSource[] = [...WINNER_SOURCES, "EVENT_WINNERS_PREGEN"];
 
 /** Which teams of an event count by default, from its scope. */
 export const defaultAcceptance = (scope: string): "ACCEPTED" | "NOT_REJECTED" =>
@@ -287,17 +297,20 @@ async function pregenSlots(cfg: GeneratorConfig) {
   const scope = String(event?.scope ?? "");
   type Comp = { id: string; code: string; name: string; participationType: string; maxTeamSize: number };
   // Pre-event slots are per competition (compId): judging splits share the original's.
-  const ecs: { c: Comp; byState: boolean; walkIn: boolean }[] = [];
+  const ecs: { c: Comp; byState: boolean; walkIn: boolean; byGrade?: boolean }[] = [];
   if (rule?.acceptance !== "NONE")
     for (const ec of await db.eventCompetition.findMany({
       where: { eventId: cfg.eventId!, parentId: null },
       select: {
-        resultScope: true, judgingMethod: true, duelConfig: true,
+        resultScope: true, judgingMethod: true, duelConfig: true, rankByGrade: true,
         competition: { select: { id: true, code: true, name: true, participationType: true, maxTeamSize: true } },
       },
     }))
       ecs.push({ c: ec.competition, walkIn: false, byState: cfg.resultsBy === "STATE"
-        || ((cfg.resultsBy ?? "CONFIG") === "CONFIG" && resolveResultScope(ec, scope) === "STATE") });
+        || ((cfg.resultsBy ?? "CONFIG") === "CONFIG" && resolveResultScope(ec, scope) === "STATE"),
+        // Ranked by class grade — as the winners side decides it (gradedFor in resolveOne).
+        byGrade: (!!cfg.rankByGrade && (!cfg.rankByGradeCodes?.length || cfg.rankByGradeCodes.includes(ec.competition.code)))
+          || ((cfg.resultsBy ?? "CONFIG") === "CONFIG" && ec.rankByGrade) });
   // Walk-in competitions (when the event's rule includes them): always ranked nationally.
   if ((rule?.walkIn ?? "NONE") !== "NONE")
     for (const wc of await db.eventWalkInCompetition.findMany({
@@ -324,18 +337,42 @@ async function pregenSlots(cfg: GeneratorConfig) {
     JOIN states st ON st.id = COALESCE(ct."stateId", s."stateId", hi."stateId")
     WHERE co.id IS NULL OR co."codeIso2" = 'MY'`, cfg.eventId);
 
+  // Class grades of each graded competition's registered teams (a team's = its
+  // highest member's), per state when it is ranked by state.
+  const gradedIds = ecs.filter(e => e.byGrade && !e.walkIn).map(e => e.c.id);
+  const gradeTeams = gradedIds.length ? await db.$queryRawUnsafe<{ team_id: string; comp_id: string; state_id: string | null }[]>(`
+    SELECT t.id AS team_id, t."competitionId" AS comp_id, COALESCE(ct."stateId", s."stateId", hi."stateId") AS state_id
+    FROM team_events te JOIN teams t ON t.id = te."teamId"
+    JOIN contingents ct ON ct.id = t."contingentId"
+    LEFT JOIN schools s ON s.id = ct."schoolId"
+    LEFT JOIN higher_institutions hi ON hi.id = ct."higherInstitutionId"
+    LEFT JOIN countries co ON co.id = ct."countryId"
+    WHERE te."eventId" = $1 AND te.acceptance <> 'REJECT' AND t."competitionId" = ANY($2)
+      AND (co.id IS NULL OR co."codeIso2" = 'MY')`, cfg.eventId, gradedIds) : [];
+  const teamGrade = await gradesByTeam(gradeTeams.map(t => t.team_id));
+  const gradesFor = (compId: string, stateId: string | null) => [...new Map(gradeTeams
+    .filter(t => t.comp_id === compId && (stateId === null || t.state_id === stateId))
+    // "9-9" = a team with no members (it can't win): no blanks for it.
+    .map(t => teamGrade.get(t.team_id)!).filter(g => g && g.key !== "9-9").map(g => [g.key, g])).values()]
+    .sort((a, b) => a.key.localeCompare(b.key));
+
   const out: (PregenSlot & { compCode: string; compName: string; stateName: string | null })[] = [];
   const list = ecs.filter(e => !codes || codes.includes(e.c.code))
     .sort((a, b) => Number(a.walkIn) - Number(b.walkIn) || a.c.code.localeCompare(b.c.code, undefined, { numeric: true }));
-  for (const { c, byState, walkIn } of list) {
+  for (const { c, byState, walkIn, byGrade } of list) {
     const groups: { id: string | null; name: string | null }[] = byState
       ? states.filter(x => x.comp_id === c.id && x.walk_in === walkIn).map(x => ({ id: x.state_id, name: x.state_name })).sort((a, b) => a.name!.localeCompare(b.name!))
       : [{ id: null, name: null }];
     const members = c.participationType === "INDIVIDUAL" ? 1 : Math.max(1, c.maxTeamSize);
-    for (const g of groups)
-      for (let rank = from; rank <= to; rank++)
-        for (let member = 1; member <= members; member++)
-          out.push({ compId: c.id, compCode: c.code, compName: c.name, stateId: g.id, stateName: g.name, rank, member, ...(walkIn && { walkIn: true }) });
+    for (const g of groups) {
+      // Graded: one set of blanks per class grade among this group's teams.
+      const grades: ({ key: string; label: string } | null)[] = byGrade && !walkIn ? gradesFor(c.id, g.id) : [null];
+      for (const grade of grades)
+        for (let rank = from; rank <= to; rank++)
+          for (let member = 1; member <= members; member++)
+            out.push({ compId: c.id, compCode: c.code, compName: c.name, stateId: g.id, stateName: g.name, rank, member,
+                       ...(walkIn && { walkIn: true }), ...(grade && { grade: grade.key, gradeLabel: grade.label }) });
+    }
   }
   return out;
 }
@@ -481,7 +518,8 @@ async function resolveOne(
     // konfigurasi" the competition's (Pertandingan → Kedudukan ikut darjah).
     // Each team's grade is its highest member's (individual: the participant's own).
     // The generator's switch covers only its listed competitions (none listed = all).
-    const gradedFor = (r: { rankByGrade: boolean; code: string }) => !intl && (
+    // Walk-in results are never ranked by grade (their pre-event blanks aren't either).
+    const gradedFor = (r: { rankByGrade: boolean; code: string; walkIn: boolean }) => !intl && !r.walkIn && (
       (!!cfg.rankByGrade && (!cfg.rankByGradeCodes?.length || cfg.rankByGradeCodes.includes(r.code)))
       || ((cfg.resultsBy ?? "CONFIG") === "CONFIG" && r.rankByGrade));
     const byGrade = results.some(gradedFor);
@@ -630,6 +668,7 @@ async function resolveOne(
           competitionId: compIds.get(r.code) ?? null, competitionName: r.name, competitionCode: r.code,
           eventId: cfg.eventId!, eventName: evName, awardTitle: awardTitleForRank(rank), rank,
           slotState: !intl && stateFor(r) ? (e.stateId ?? "-") : "-",
+          slotGrade: grade?.key,
           // Ranked by grade: the grade they were ranked in (a team's is its highest
           // member's); otherwise their own.
           classGrade: grade?.label ?? gradePrintLabel(p?.edu_level, p?.class_grade),
@@ -646,14 +685,17 @@ async function resolveOne(
       total: slots.length,
       rows: slots.slice(offset, offset + limit).map(s => ({
         // Walk-in slots key on "pre:<event>:walk:" — their own, and yellow on the portals once linked.
-        key: `pre:${cfg.eventId}:${s.walkIn ? "walk:" : ""}${s.compId}:${s.stateId ?? "-"}:${s.rank}:${s.member}`,
+        // Graded slots add ":g<grade>" before the rank; ungraded keys stay as they always were.
+        key: `pre:${cfg.eventId}:${s.walkIn ? "walk:" : ""}${s.compId}:${s.stateId ?? "-"}:${s.grade ? `g${s.grade}:` : ""}${s.rank}:${s.member}`,
         participantId: null, name: "", ic: null,
         contingentId: null, contingentName: null, schoolName: null, stateName: s.stateName,
         teamId: null, teamName: null,
         competitionId: s.compId, competitionName: s.compName, competitionCode: s.compCode,
         eventId: cfg.eventId!, eventName: evName, awardTitle: awardTitleForRank(s.rank), rank: s.rank,
+        classGrade: s.gradeLabel ?? null,
         status: "DRAFT" as const,
-        extraMeta: { pregen: { compId: s.compId, stateId: s.stateId, rank: s.rank, member: s.member, ...(s.walkIn && { walkIn: true }) } satisfies PregenSlot },
+        extraMeta: { pregen: { compId: s.compId, stateId: s.stateId, rank: s.rank, member: s.member, ...(s.walkIn && { walkIn: true }),
+                               ...(s.grade && { grade: s.grade, gradeLabel: s.gradeLabel }) } satisfies PregenSlot },
       })),
     };
   }

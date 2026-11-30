@@ -2,8 +2,8 @@
  * Pre-event "Pencapaian Acara" (EVENT_WINNERS_PREGEN) — tying the blank
  * certificates printed before the event to the actual winners.
  *
- * Each blank is a slot: competition × state ("-" = national) × rank × team
- * member (meta.pregen). After the event the winners of the same competition,
+ * Each blank is a slot: competition × state ("-" = national) × class grade
+ * (graded competitions only) × rank × team member (meta.pregen). After the event the winners of the same competition,
  * state and rank fill those slots — member 1 → slot 1 … by default, or as the
  * organizer swaps them. A linked blank gets the winner's snapshot, turns READY
  * and keeps its serial number and verification code. Winners beyond the slots
@@ -33,12 +33,14 @@ export type LinkWinner = {
 export type LinkGroup = {
   key: string; compCode: string | null; compName: string | null;
   stateName: string | null; rank: number; awardTitle: string;
+  /** Ranked by class grade: the grade these blanks and winners are within. */
+  gradeLabel: string | null;
   slots: LinkSlot[]; winners: LinkWinner[];
 };
 
-/** A slot group: competition × state × rank, kept apart for walk-in competitions. */
-const groupKey = (compId: string | null, state: string | null | undefined, rank: number | null, walkIn = false) =>
-  `${walkIn ? "walk:" : ""}${compId ?? "-"}|${state || "-"}|${rank ?? 0}`;
+/** A slot group: competition × state × grade × rank, kept apart for walk-in competitions. */
+const groupKey = (compId: string | null, state: string | null | undefined, rank: number | null, walkIn = false, grade?: string | null) =>
+  `${walkIn ? "walk:" : ""}${compId ?? "-"}|${state || "-"}|${grade || "-"}|${rank ?? 0}`;
 
 /** Loads blanks and winners and proposes who gets which blank. */
 async function build(job: Job) {
@@ -75,9 +77,10 @@ async function build(job: Job) {
   for (const c of certs) {
     const slot = (c.meta as { pregen?: SlotMeta } | null)?.pregen;
     if (!slot) continue;
-    const g = ensure(groupKey(slot.compId, slot.stateId, slot.rank, !!slot.walkIn), () => ({
+    const g = ensure(groupKey(slot.compId, slot.stateId, slot.rank, !!slot.walkIn, slot.grade), () => ({
       compCode: c.competitionCode, compName: c.competitionName,
       stateName: slot.stateId ? c.stateName : null, rank: slot.rank, awardTitle: awardTitleForRank(slot.rank),
+      gradeLabel: slot.gradeLabel ?? null,
     }));
     g.slots.push({ certId: c.id, serial: c.serialNumber, member: slot.member, assignedKey: slot.assignedKey ?? null,
                    assignedName: slot.assignedKey ? c.recipientName : null });
@@ -86,9 +89,10 @@ async function build(job: Job) {
 
   for (const w of winners) {
     // Walk-in winners (key "win:walk:…") fill walk-in slots only.
-    const g = ensure(groupKey(w.competitionId, w.slotState, w.rank, w.key.startsWith("win:walk:")), () => ({
+    const g = ensure(groupKey(w.competitionId, w.slotState, w.rank, w.key.startsWith("win:walk:"), w.slotGrade), () => ({
       compCode: w.competitionCode, compName: w.competitionName,
       stateName: w.slotState && w.slotState !== "-" ? w.stateName : null, rank: w.rank ?? 0, awardTitle: w.awardTitle ?? "",
+      gradeLabel: w.slotGrade ? w.classGrade ?? null : null,
     }));
     g.recipients.set(w.key, w);
     g.winners.push({ key: w.key, name: w.name, teamName: w.teamName, contingentName: w.contingentName,
@@ -112,7 +116,8 @@ async function build(job: Job) {
 
   const sorted = [...groups.values()].sort((a, b) =>
     (a.compCode ?? "").localeCompare(b.compCode ?? "", undefined, { numeric: true })
-    || (a.stateName ?? "").localeCompare(b.stateName ?? "") || a.rank - b.rank);
+    || (a.stateName ?? "").localeCompare(b.stateName ?? "")
+    || (a.key.split("|")[2] ?? "").localeCompare(b.key.split("|")[2] ?? "") || a.rank - b.rank);
   return { cfg, groups: sorted, extraBy };
 }
 
@@ -150,7 +155,7 @@ export async function saveLinks(job: Job, mapping: Record<string, string | null>
       const certId = lw.key in mapping ? mapping[lw.key] : lw.certId;
       const w = g.recipients.get(lw.key)!;
       if (certId) {
-        if (!g.certRows.has(certId)) throw new Error(`Sijil yang dipilih untuk ${lw.name} bukan bagi ${g.compCode} ${g.awardTitle}${g.stateName ? ` (${g.stateName})` : ""}.`);
+        if (!g.certRows.has(certId)) throw new Error(`Sijil yang dipilih untuk ${lw.name} bukan bagi ${g.compCode} ${g.awardTitle}${g.gradeLabel ? ` ${g.gradeLabel}` : ""}${g.stateName ? ` (${g.stateName})` : ""}.`);
         if (want.has(certId)) throw new Error(`Satu sijil dipilih untuk dua pemenang (${want.get(certId)!.w.name} dan ${lw.name}).`);
         want.set(certId, { w, g });
         const extra = extraBy.get(lw.key);
@@ -186,7 +191,7 @@ export async function saveLinks(job: Job, mapping: Record<string, string | null>
             data: {
               recipientName: "", recipientIc: null, contingentName: null, schoolName: null, countryName: null,
               teamName: null, participantId: null, contingentId: null, teamId: null,
-              stateName: c.slot.stateId ? g.stateName : null, status: "DRAFT",
+              stateName: c.slot.stateId ? g.stateName : null, classGrade: c.slot.gradeLabel ?? null, status: "DRAFT",
               meta: { ...rest, pregen: slot } as Prisma.InputJsonValue,
             },
           });

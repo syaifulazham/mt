@@ -8,7 +8,7 @@ import { cn } from "@/lib/utils";
 
 type Slot = { certId: string; serial: string; member: number; assignedKey: string | null; assignedName: string | null };
 type Winner = { key: string; name: string; teamName: string | null; contingentName: string | null; certId: string | null; extraSerial: string | null };
-type Group = { key: string; compCode: string | null; compName: string | null; stateName: string | null; rank: number; awardTitle: string; slots: Slot[]; winners: Winner[] };
+type Group = { key: string; compCode: string | null; compName: string | null; stateName: string | null; rank: number; awardTitle: string; gradeLabel?: string | null; slots: Slot[]; winners: Winner[] };
 type Plan = { groups: Group[]; totals: { blanks: number; linked: number; winners: number } };
 type Summary = { linked: number; cleared: number; created: number; revoked: number };
 
@@ -73,7 +73,7 @@ export function PregenLinkDialog({ job, onClose }: { job: { id: string; template
     const t = q.trim().toLowerCase();
     if (!plan) return [];
     return !t ? plan.groups : plan.groups.filter(g =>
-      `${g.compCode} ${g.compName} ${g.stateName ?? ""}`.toLowerCase().includes(t)
+      `${g.compCode} ${g.compName} ${g.stateName ?? ""} ${g.gradeLabel ?? ""}`.toLowerCase().includes(t)
       || g.winners.some(w => `${w.name} ${w.teamName ?? ""} ${w.contingentName ?? ""}`.toLowerCase().includes(t)));
   }, [plan, q]);
 
@@ -119,6 +119,7 @@ export function PregenLinkDialog({ job, onClose }: { job: { id: string; template
                       <span className="font-mono font-semibold text-zinc-500">{g.compCode}</span>
                       <span className="font-medium text-zinc-800">{g.compName}</span>
                       {g.stateName && <span className="rounded bg-white px-1.5 py-0.5 text-zinc-600 ring-1 ring-zinc-200">{g.stateName}</span>}
+                      {g.gradeLabel && <span className="rounded bg-indigo-50 px-1.5 py-0.5 font-medium text-indigo-700">{g.gradeLabel}</span>}
                       <span className="rounded bg-violet-50 px-1.5 py-0.5 font-semibold text-violet-700">{g.awardTitle}</span>
                       <span className="ml-auto text-zinc-400">{g.slots.length} sijil kosong · {g.winners.length} pemenang</span>
                     </div>
