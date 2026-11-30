@@ -73,6 +73,7 @@ export async function GET(req: NextRequest) {
     higherContingentTotal,
     independentContingents,
     internationalContingents,
+    specialContingents,
     schoolConts,
     competitions,
     allParticipants,
@@ -87,6 +88,7 @@ export async function GET(req: NextRequest) {
     db.contingent.count({ where: { contingentType: "HIGHER"        } }),
     db.contingent.count({ where: { contingentType: "INDEPENDENT"   } }),
     db.contingent.count({ where: { contingentType: "INTERNATIONAL" } }),
+    db.contingent.count({ where: { contingentType: "SCHOOL", school: { level: "SPECIAL"   } } }),
 
     db.contingent.findMany({
       where: { contingentType: "SCHOOL" },
@@ -253,11 +255,13 @@ export async function GET(req: NextRequest) {
       higherContingentTotal,
       independentContingents,
       internationalContingents,
+      specialContingents,
       primaryParticipations:       partTypeMap["PRIMARY"]       ?? 0,
       secondaryParticipations:     partTypeMap["SECONDARY"]     ?? 0,
       higherParticipations:        partTypeMap["HIGHER"]        ?? 0,
       independentParticipations:   partTypeMap["INDEPENDENT"]   ?? 0,
       internationalParticipations: partTypeMap["INTERNATIONAL"] ?? 0,
+      specialParticipations:       partTypeMap["SPECIAL"]       ?? 0,
     },
     charts: {
       byGender, byEthnicity, byZone, byState, byCompetition,

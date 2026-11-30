@@ -29,6 +29,9 @@ type Stats = {
   higherParticipations: number;
   independentParticipations: number;
   internationalParticipations: number;
+  /** Absent from Stats Snapshots saved before this field existed — derived from the totals instead. */
+  specialContingents?: number;
+  specialParticipations?: number;
 };
 type ChartRow    = { label: string; count: number };
 type CatChartRow = { key: string; label: string; count: number };
@@ -341,6 +344,16 @@ export function DashboardClient({ userName }: { userName: string }) {
   if (!data) return null;
 
   const { stats, charts } = data;
+  // Special-education schools (school level SPECIAL) fall outside the five type cards.
+  // Live data sends them; older Stats Snapshots don't, so derive them from the totals.
+  const special = {
+    contingents: stats.specialContingents ?? Math.max(0, stats.totalContingents
+      - stats.primaryContingents - stats.secondaryContingents - stats.higherContingentTotal
+      - stats.independentContingents - stats.internationalContingents),
+    participations: stats.specialParticipations ?? Math.max(0, stats.totalParticipation
+      - stats.primaryParticipations - stats.secondaryParticipations - stats.higherParticipations
+      - stats.independentParticipations - stats.internationalParticipations),
+  };
   const maxZone = Math.max(...charts.byZone.map(c => c.count), 1);
 
   const ethTotal = charts.byEthnicity.reduce((s, e) => s + e.count, 0);
@@ -369,12 +382,15 @@ export function DashboardClient({ userName }: { userName: string }) {
       {/* Contingent breakdown */}
       <div>
         <h2 className="text-xs font-semibold text-zinc-400 uppercase tracking-wide mb-3">Contingents by Type</h2>
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+        <div className={`grid grid-cols-2 gap-4 ${special.participations > 0 || special.contingents > 0 ? "lg:grid-cols-3 xl:grid-cols-6" : "lg:grid-cols-5"}`}>
           <StatCard label="Primary School"      value={stats.primaryContingents}       icon={BookOpen}      color="bg-emerald-400" subValue={stats.primaryParticipations}       subLabel="participations" />
           <StatCard label="Secondary School"    value={stats.secondaryContingents}     icon={GraduationCap} color="bg-blue-400"    subValue={stats.secondaryParticipations}     subLabel="participations" />
           <StatCard label="Higher Institution"  value={stats.higherContingents}        icon={School}        color="bg-purple-400"  sub={`${stats.higherContingentTotal} group management`} subValue={stats.higherParticipations} subLabel="participations" />
           <StatCard label="Independent"         value={stats.independentContingents}   icon={Briefcase}     color="bg-amber-400"   subValue={stats.independentParticipations}   subLabel="participations" />
           <StatCard label="International"       value={stats.internationalContingents} icon={Users}        color="bg-rose-400"    subValue={stats.internationalParticipations} subLabel="participations" />
+          {(special.participations > 0 || special.contingents > 0) && (
+            <StatCard label="Special School"    value={special.contingents}            icon={School}        color="bg-teal-400"    sub="Pendidikan Khas" subValue={special.participations} subLabel="participations" />
+          )}
         </div>
       </div>
 
