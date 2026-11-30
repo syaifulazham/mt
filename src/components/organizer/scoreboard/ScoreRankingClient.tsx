@@ -84,6 +84,7 @@ export function ScoreRankingClient({ event, ecId, competition }: {
               <span className="text-xs font-normal text-zinc-400">{g.rows.length} pasukan</span>
             </div>
           )}
+          <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead className="bg-zinc-50 text-xs text-zinc-500">
               <tr>
@@ -106,9 +107,10 @@ export function ScoreRankingClient({ event, ecId, competition }: {
                   </td>
                   <td className="px-4 py-2.5 font-medium text-zinc-800">{r.teamName}</td>
                   <td className="px-4 py-2.5">
-                    <span className="flex items-center gap-2 text-zinc-600">
-                      <TeamAvatar flagUrl={r.stateFlag} logoUrl={r.contingentLogo} name={r.contingentName} className="h-6 w-6" prefer={preferFor(result?.resultScope)} />
-                      <span className="truncate">{r.contingentShortName || r.contingentName}</span>
+                    <span className="flex min-w-0 items-center gap-2 text-zinc-600">
+                      <TeamAvatar flagUrl={r.stateFlag} logoUrl={r.contingentLogo} name={r.contingentName} className="h-6 w-6 shrink-0" prefer={preferFor(result?.resultScope)} />
+                      {/* Long school names wrap so the Sijil column stays inside the card */}
+                      <span className="min-w-0 break-words leading-snug">{r.contingentShortName || r.contingentName}</span>
                     </span>
                   </td>
                   <td className="px-4 py-2.5 text-right font-mono font-semibold">{Number(r.totalScore.toFixed(2))}</td>
@@ -120,6 +122,7 @@ export function ScoreRankingClient({ event, ecId, competition }: {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
         ))
       )}
