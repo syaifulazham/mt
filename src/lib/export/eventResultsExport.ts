@@ -21,6 +21,10 @@ type CompetitionRanking = {
   stateGroups: StateGroup[];
   /** Penghakiman → Konfigurasi keputusan; used when rankedBy is "config". */
   resultScope?: "NATIONAL" | "STATE";
+  /** Pertandingan → Kedudukan ikut darjah; "config" then exports gradeGroups. */
+  rankByGrade?: boolean;
+  /** Ranked within each class grade (state × grade when resultScope is STATE). */
+  gradeGroups?: { key: string; label: string; teams: RankEntry[] }[];
 };
 
 // ── Helpers ────────────────────────────────────────────────────────────────────
@@ -67,8 +71,8 @@ export async function exportResultsExcel({
 }: {
   eventName: string;
   competitions: CompetitionRanking[];
-  /** "config": each competition as its Konfigurasi keputusan says. */
-  rankedBy: "config" | "national" | "state";
+  /** "config": each competition as its configuration says (grade, else Konfigurasi keputusan); "grade": by class grade where the competition has it. */
+  rankedBy: "config" | "national" | "state" | "grade";
 }): Promise<void> {
   const ExcelJS = (await import("exceljs")).default;
   const wb = new ExcelJS.Workbook();
@@ -139,8 +143,9 @@ export async function exportResultsExcel({
     ws.views = [{ state: "frozen", xSplit: 0, ySplit: headerRowNum, topLeftCell: `A${headerRowNum + 1}` }];
 
     // ── Data rows ─────────────────────────────────────────────────────────────
-    const byState = rankedBy === "config" ? comp.resultScope === "STATE" : rankedBy === "state";
-    const useStateGroups = byState && comp.stateGroups.length > 0;
+    const byState = rankedBy === "config" || rankedBy === "grade" ? comp.resultScope === "STATE" : rankedBy === "state";
+    const useGradeGroups = (rankedBy === "grade" || (rankedBy === "config" && !!comp.rankByGrade)) && (comp.gradeGroups?.length ?? 0) > 0;
+    const useStateGroups = !useGradeGroups && byState && comp.stateGroups.length > 0;
 
     function addTeamRow(r: RankEntry, idx: number) {
       const rn = currentRow;
@@ -187,7 +192,19 @@ export async function exportResultsExcel({
       currentRow++;
     }
 
-    if (useStateGroups) {
+    if (useGradeGroups) {
+      let teamIdx = 0;
+      for (const group of comp.gradeGroups!) {
+        ws.mergeCells(`A${currentRow}:E${currentRow}`);
+        const gHdrCell = ws.getCell(`A${currentRow}`);
+        gHdrCell.value = group.label.toUpperCase();
+        gHdrCell.font = { bold: true, color: { argb: "FF3730A3" } };
+        gHdrCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: "FFE0E7FF" } };
+        ws.getRow(currentRow).commit();
+        currentRow++;
+        for (const team of group.teams) addTeamRow(team, teamIdx++);
+      }
+    } else if (useStateGroups) {
       let teamIdx = 0;
       for (const group of comp.stateGroups) {
         // State header row

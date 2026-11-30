@@ -43,6 +43,7 @@ import { db } from "@/lib/db";
 import { computeCompetitionResults, internationalRankings, type RankingEntry } from "@/lib/resultsRankings";
 import { compareScoreTime } from "@/lib/sharedRank";
 import { resolveResultScope } from "@/lib/resultScope";
+import { gradeOf, gradePrintLabel } from "@/lib/class-grade";
 import { allocateSerial, newUniqueCode } from "./serial";
 
 export const GENERATOR_SOURCES = ["EVENT_PARTICIPANTS", "EVENT_WINNERS", "EVENT_WINNERS_TRAINERS", "EVENT_WINNERS_SCHOOLS", "EVENT_WINNERS_PREGEN", "CONTINGENT_PARTICIPATION", "ALL_REGISTERED", "TRAINERS", "MANAGERS", "CUSTOM", "GENERAL"] as const;
@@ -92,6 +93,12 @@ export type GeneratorConfig = {
    * together; see internationalRankings).
    */
   resultsBy?: ResultsBy;
+  /**
+   * EVENT_WINNERS*: rank within each class grade (Darjah / Tingkatan) — and
+   * within each state too when ranked by state — e.g. Asia Spark quizzes set
+   * per grade. A team's grade is its highest member's.
+   */
+  rankByGrade?: boolean;
   contingentType?: string;             // ALL_REGISTERED: SCHOOL | HIGHER | INDEPENDENT | INTERNATIONAL
   rows?: CustomRow[];                  // CUSTOM
   /** Printed instead of the event's own name. */
@@ -128,6 +135,8 @@ export type Recipient = {
   competitionId: string | null; competitionName: string | null; competitionCode: string | null;
   eventId: string | null; eventName: string | null;
   awardTitle: string | null; rank: number | null;
+  /** Printed by the class_grade token: the participant's own grade, or (trainers / schools ranked by grade) the team's. */
+  classGrade?: string | null;
   /** EVENT_WINNERS: the state the rank is within ("-" = national) — matches a pre-event slot. */
   slotState?: string;
   /** Pre-event blanks are DRAFT (never on the portals); everything else READY. */
@@ -167,6 +176,7 @@ export function normalizeConfig(source: GeneratorSource, raw: GeneratorConfig | 
     rankTo:            raw?.rankTo ? Math.max(1, Math.floor(raw.rankTo)) : undefined,
     verifiedOnly:      raw?.verifiedOnly !== false,
     resultsBy:         RESULTS_BY.includes(raw?.resultsBy as ResultsBy) ? raw!.resultsBy : "NATIONAL",
+    rankByGrade:       WINNER_SOURCES.includes(source) && !!raw?.rankByGrade || undefined,
     contingentType:    raw?.contingentType || undefined,
     rows:              source === "CUSTOM" ? (raw?.rows ?? []).slice(0, 20000) : undefined,
     eventNameOverride: raw?.eventNameOverride?.trim() || undefined,
@@ -177,6 +187,8 @@ export function normalizeConfig(source: GeneratorSource, raw: GeneratorConfig | 
   };
   if (source === "EVENT_WINNERS_PREGEN" && cfg.resultsBy === "INTERNATIONAL")
     return { error: "Sijil pra-acara tidak menyokong keputusan antarabangsa." };
+  if (cfg.rankByGrade && cfg.resultsBy === "INTERNATIONAL")
+    return { error: "Kedudukan ikut darjah/tingkatan tidak menyokong keputusan antarabangsa." };
   if ((PARTICIPATION_SOURCES.includes(source) || WINNER_SOURCES.includes(source) || source === "EVENT_WINNERS_PREGEN") && !cfg.eventId)
     return { error: "Pilih acara." };
   if (cfg.rankFrom && cfg.rankTo && cfg.rankTo < cfg.rankFrom)
@@ -223,6 +235,7 @@ type PersonRow = {
   pid: string; name: string; ic: string | null;
   contingent_id: string | null; contingent_name: string | null; school_name: string | null; state_name: string | null;
   country_name: string | null;
+  edu_level?: string | null; class_grade?: string | null;
 };
 
 // Contingent → school / state, resolved the way the rest of MT does (school, institution, own state)
@@ -237,7 +250,8 @@ const PERSON_JOINS = `
 /** A foreign contingent's country (none for Malaysian ones). */
 const COUNTRY_COL = `CASE WHEN co."codeIso2" <> 'MY' THEN co.name END AS country_name`;
 const PERSON_COLS = `p.id AS pid, p.name, p.ic, ct.id AS contingent_id, ct.name AS contingent_name,
-  COALESCE(s.name, hi.name) AS school_name, COALESCE(ss.name, hs.name, cs.name) AS state_name, ${COUNTRY_COL}`;
+  COALESCE(s.name, hi.name) AS school_name, COALESCE(ss.name, hs.name, cs.name) AS state_name, ${COUNTRY_COL},
+  p."eduLevel"::text AS edu_level, p."classGrade" AS class_grade`;
 
 async function eventName(cfg: GeneratorConfig): Promise<string | null> {
   // This event's own name override, then the generator's, then the event's name.
@@ -419,7 +433,7 @@ async function resolveOne(
         key: `${r.walk_in ? "walk" : "part"}:${cfg.eventId}:${r.comp_id}:${r.pid}`,
         participantId: r.pid, name: r.name, ic: r.ic,
         contingentId: r.contingent_id, contingentName: r.contingent_name, schoolName: r.school_name, stateName: r.state_name,
-        countryName: r.country_name,
+        countryName: r.country_name, classGrade: gradePrintLabel(r.edu_level, r.class_grade),
         teamId: r.team_id, teamName: r.team_name,
         competitionId: r.comp_id, competitionName: r.comp_name, competitionCode: r.comp_code,
         eventId: cfg.eventId!, eventName: evName, awardTitle: null, rank: null,
@@ -453,23 +467,46 @@ async function resolveOne(
     // Malaysia's teams once the competition is VERIFIED, foreign teams once its
     // Antarabangsa scope (or the competition) is. Without "verified only",
     // both parts are taken as they stand.
-    const ranked = results.flatMap((r): { r: typeof r; e: RankingEntry; rank: number }[] => {
+    // Rank by class grade — the generator's own switch, or with "ikut
+    // konfigurasi" the competition's (Pertandingan → Kedudukan ikut darjah).
+    // Each team's grade is its highest member's (individual: the participant's own).
+    const gradedFor = (r: { rankByGrade: boolean }) => !intl && (!!cfg.rankByGrade || ((cfg.resultsBy ?? "CONFIG") === "CONFIG" && r.rankByGrade));
+    const byGrade = results.some(gradedFor);
+    type Grade = { key: string; label: string };
+    const teamGrade = new Map<string, Grade>();
+    const gradeKey = (r: { id: string; walkIn: boolean }, e: RankingEntry) => `${r.walkIn ? "w" : "r"}:${r.id}:${e.teamId}`;
+    if (byGrade) {
+      const ids = [...new Set(results.flatMap(r => r.rankings.flatMap(e => e.members.map(m => m.id))))];
+      const people = new Map((ids.length ? await db.participant.findMany({
+        where: { id: { in: ids } }, select: { id: true, eduLevel: true, classGrade: true },
+      }) : []).map(p => [p.id, gradeOf(p.eduLevel, p.classGrade)]));
+      for (const r of results) for (const e of r.rankings) {
+        const gs = e.members.map(m => people.get(m.id)).filter((g): g is Grade => !!g)
+          .sort((a, b) => b.key.localeCompare(a.key));
+        teamGrade.set(gradeKey(r, e), gs[0] ?? { key: "9-9", label: "Tidak dinyatakan" });
+      }
+    }
+
+    const ranked = results.flatMap((r): { r: typeof r; e: RankingEntry; rank: number; grade: Grade | null }[] => {
       if (intl)
-        return internationalRankings(verifiedOnly ? r : { ...r, judgingStatus: "VERIFIED" }).map(e => ({ r, e, rank: e.rank }));
-      if (!stateFor(r))
-        return verifiedOnly && r.judgingStatus !== "VERIFIED" ? [] : r.rankings.map(e => ({ r, e, rank: e.rank }));
-      // Equal score and time share a rank within the state; the event's
-      // sharedRankMode decides 1, 2, 2, 4 or 1, 2, 2, 3.
-      const perState = new Map<string, { e: RankingEntry; rank: number; count: number }>();
+        return internationalRankings(verifiedOnly ? r : { ...r, judgingStatus: "VERIFIED" }).map(e => ({ r, e, rank: e.rank, grade: null }));
+      const byState = stateFor(r);
+      const graded = gradedFor(r);
+      if (!byState && !graded)
+        return verifiedOnly && r.judgingStatus !== "VERIFIED" ? [] : r.rankings.map(e => ({ r, e, rank: e.rank, grade: null }));
+      // Equal score and time share a rank within the state (and / or grade);
+      // the event's sharedRankMode decides 1, 2, 2, 4 or 1, 2, 2, 3.
+      const perGroup = new Map<string, { e: RankingEntry; rank: number; count: number }>();
       return r.rankings.flatMap(e => {
-        const st = e.stateId ?? "-";
-        const prev = perState.get(st);
+        const grade = graded ? teamGrade.get(gradeKey(r, e)) ?? null : null;
+        const group = `${byState ? e.stateId ?? "-" : "-"}|${grade?.key ?? ""}`;
+        const prev = perGroup.get(group);
         const count = (prev?.count ?? 0) + 1;
         const rank = !prev ? 1 : compareScoreTime(prev.e, e) === 0 ? prev.rank
           : r.rankMode === "DENSE" ? prev.rank + 1 : count;
-        perState.set(st, { e, rank, count });
-        const verified = r.judgingStatus === "VERIFIED" || (!!e.stateId && r.verifiedStateIds.includes(e.stateId));
-        return verifiedOnly && !verified ? [] : [{ r, e, rank }];
+        perGroup.set(group, { e, rank, count });
+        const verified = r.judgingStatus === "VERIFIED" || (byState && !!e.stateId && r.verifiedStateIds.includes(e.stateId));
+        return verifiedOnly && !verified ? [] : [{ r, e, rank, grade }];
       });
     });
     // Pencapaian Acara (Jurulatih / Sekolah): one certificate per winning team's
@@ -479,6 +516,7 @@ async function resolveOne(
       const won = ranked.filter(x => x.rank >= from && x.rank <= to);
       won.sort((a, b) => Number(a.r.walkIn) - Number(b.r.walkIn) || a.r.code.localeCompare(b.r.code)
         || (stateFor(a.r) ? (a.e.stateName ?? "").localeCompare(b.e.stateName ?? "") : 0)
+        || (a.grade?.key ?? "").localeCompare(b.grade?.key ?? "")
         || a.rank - b.rank || a.e.teamName.localeCompare(b.e.teamName));
       // Walk-in results rank registrations; a team walk-in's team is the registration's.
       const walkRegIds = won.filter(x => x.r.walkIn).map(x => x.e.teamId);
@@ -496,6 +534,7 @@ async function resolveOne(
         competitionId: compIds.get(x.r.code) ?? null, competitionName: x.r.name, competitionCode: x.r.code,
         eventId: cfg.eventId!, eventName: evName, awardTitle: awardTitleForRank(x.rank), rank: x.rank,
         slotState: !intl && stateFor(x.r) ? (x.e.stateId ?? "-") : "-",
+        classGrade: x.grade?.label ?? null,
       });
 
       let all: Recipient[];
@@ -545,6 +584,7 @@ async function resolveOne(
       .flatMap(x => x.e.members.map(m => ({ ...x, pid: m.id })));
     entries.sort((a, b) => Number(a.r.walkIn) - Number(b.r.walkIn) || a.r.code.localeCompare(b.r.code)
       || (stateFor(a.r) ? (a.e.stateName ?? "").localeCompare(b.e.stateName ?? "") : 0)
+      || (a.grade?.key ?? "").localeCompare(b.grade?.key ?? "")
       || a.rank - b.rank || a.e.teamName.localeCompare(b.e.teamName));
     const page = entries.slice(offset, offset + limit);
 
@@ -558,7 +598,7 @@ async function resolveOne(
 
     return {
       total: entries.length,
-      rows: page.map(({ r, e, pid, rank }) => {
+      rows: page.map(({ r, e, pid, rank, grade }) => {
         const p = byId.get(pid);
         return {
           // International awards are a separate achievement from the national /
@@ -577,6 +617,9 @@ async function resolveOne(
           competitionId: compIds.get(r.code) ?? null, competitionName: r.name, competitionCode: r.code,
           eventId: cfg.eventId!, eventName: evName, awardTitle: awardTitleForRank(rank), rank,
           slotState: !intl && stateFor(r) ? (e.stateId ?? "-") : "-",
+          // Ranked by grade: the grade they were ranked in (a team's is its highest
+          // member's); otherwise their own.
+          classGrade: grade?.label ?? gradePrintLabel(p?.edu_level, p?.class_grade),
         };
       }),
     };
@@ -745,7 +788,7 @@ export function snapshotOf(r: Recipient) {
     contingentName: r.contingentName, schoolName: r.schoolName, stateName: r.stateName, countryName: r.countryName ?? null,
     teamName: r.teamName,
     competitionName: r.competitionName, competitionCode: r.competitionCode, eventName: r.eventName,
-    awardTitle: r.awardTitle, rank: r.rank,
+    awardTitle: r.awardTitle, rank: r.rank, classGrade: r.classGrade ?? null,
     participantId: r.participantId, contingentId: r.contingentId, teamId: r.teamId,
     eventId: r.eventId, competitionId: r.competitionId,
   };

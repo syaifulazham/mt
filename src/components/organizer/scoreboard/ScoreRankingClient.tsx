@@ -8,6 +8,7 @@ import { cn } from "@/lib/utils";
 import { formatTime } from "@/lib/judgingTime";
 import type { CompetitionResult, RankingEntry } from "@/lib/resultsRankings";
 import { compareScoreTime, withSharedRanks } from "@/lib/sharedRank";
+import { groupByGrade } from "@/lib/class-grade";
 import { TeamCertCell, useTeamCertCounts } from "@/components/organizer/scoreboard/TeamCertCell";
 
 const POLL_MS = 5_000;
@@ -36,8 +37,16 @@ export function ScoreRankingClient({ event, ecId, competition }: {
   const rows = result ? [...result.rankings, ...result.foreignRankings] : [];
   const hasTime = rows.some(r => r.bestTime != null);
   const byState = result?.resultScope === "STATE";
+  const byGrade = !!result?.rankByGrade;
+  // Darjah: one table per class grade (per state × grade when by state), ranked within it.
   // Negeri: one table per state, ranked within it (foreign teams keep their own table).
-  const groups: { key: string; name: string | null; flag: string | null; rows: RankingEntry[] }[] = !result ? [] : byState
+  const groups: { key: string; name: string | null; flag: string | null; rows: RankingEntry[] }[] = !result ? [] : byGrade
+    ? [
+        ...groupByGrade(result.rankings, compareScoreTime, result.rankMode, byState)
+          .map(g => ({ key: g.key, name: g.label, flag: byState ? g.rows[0]?.stateFlag ?? null : null, rows: g.rows })),
+        ...(result.foreignRankings.length ? [{ key: "__intl", name: "Antarabangsa", flag: null, rows: result.foreignRankings }] : []),
+      ]
+    : byState
     ? [
         ...[...new Map(result.rankings.map(r => [r.stateId ?? "", { name: r.stateName ?? "Tiada negeri", flag: r.stateFlag }])).entries()]
           .sort(([a, x], [b, y]) => (a === "" ? 1 : b === "" ? -1 : x.name.localeCompare(y.name)))
@@ -57,7 +66,7 @@ export function ScoreRankingClient({ event, ecId, competition }: {
         </Link>
         <div className="min-w-0 flex-1">
           <h1 className="text-xl font-bold text-zinc-900"><span className="mr-2 font-mono text-zinc-400">{competition.code}</span>{competition.name}</h1>
-          <p className="text-sm text-zinc-500">{event.name} · {byState ? "kedudukan mengikut negeri" : "kedudukan kebangsaan"} · langsung daripada markah penghakiman (dikemas kini setiap {POLL_MS / 1000} saat)</p>
+          <p className="text-sm text-zinc-500">{event.name} · {byGrade ? `kedudukan mengikut darjah / tingkatan${byState ? " dalam setiap negeri" : ""}` : byState ? "kedudukan mengikut negeri" : "kedudukan kebangsaan"} · langsung daripada markah penghakiman (dikemas kini setiap {POLL_MS / 1000} saat)</p>
         </div>
       </div>
 

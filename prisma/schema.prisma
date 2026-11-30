@@ -723,6 +723,9 @@ model EventCompetition {
   /// event (e.g. an online Asia Spark quiz alongside a physical competition).
   /// Read on the anchor row (parentId null). src/lib/individualEntry.ts
   soloExempt              Boolean   @default(false)
+  /// Ranked within each class grade (Darjah / Tingkatan) — Keputusan, Scoreboard
+  /// and the certificate generator ("ikut konfigurasi"). src/lib/class-grade.ts
+  rankByGrade             Boolean   @default(false)
   duelConfig              Json? // { perSession, advance, arenas, durationSec, breakSec }
   // Results ranked "NATIONAL" (one list) or "STATE" (per state); null = event scope default (src/lib/resultScope.ts)
   resultScope             String?
@@ -1994,6 +1997,7 @@ model Certificate {
   eventName       String?
   awardTitle      String?
   rank            Int?
+  classGrade      String? // Darjah / Tingkatan, printed by the class_grade token
   meta            Json?
 
   // Soft references — plain columns, deliberately NOT relations (see contract above)

@@ -41,7 +41,12 @@ type CompetitionRanking = {
   resultScope: "NATIONAL" | "STATE";
   /** "DUEL": the rankings are the duel's Kedudukan Akhir; totals are duel points. */
   judgingMethod?: string;
+  /** Pertandingan → Kedudukan ikut darjah: opens on the Darjah view. */
+  rankByGrade?: boolean;
+  gradeGroups?: { key: string; label: string; teams: RankEntry[] }[];
 };
+
+type ResultsView = "NATIONAL" | "STATE" | "GRADE";
 
 type Endpoint = {
   id: string; routeSlug: string; passcode: string | null;
@@ -315,9 +320,9 @@ export function EventResultsClient({
   const [showDownload, setShowDownload] = useState(false);
   const [dlCompScope, setDlCompScope] = useState<"all" | "select">("all");
   const [dlSelectedComps, setDlSelectedComps] = useState<Set<string>>(new Set());
-  const [dlRankedBy, setDlRankedBy] = useState<"config" | "national" | "state">("config");
+  const [dlRankedBy, setDlRankedBy] = useState<"config" | "national" | "state" | "grade">("config");
   // Kebangsaan / Negeri picked on this page; otherwise the competition's own setting.
-  const [viewOverride, setViewOverride] = useState<Record<string, "NATIONAL" | "STATE">>({});
+  const [viewOverride, setViewOverride] = useState<Record<string, ResultsView>>({});
   const [downloading, setDownloading] = useState(false);
 
   // Selected state map — synced with preregistration page's TeamEvent.selected
@@ -326,6 +331,7 @@ export function EventResultsClient({
     for (const comp of competitionRankings) {
       for (const r of comp.rankings) m.set(r.teamId, r.selected);
       for (const g of comp.stateGroups) for (const r of g.teams) m.set(r.teamId, r.selected);
+      for (const g of comp.gradeGroups ?? []) for (const r of g.teams) m.set(r.teamId, r.selected);
     }
     return m;
   });
@@ -383,11 +389,15 @@ export function EventResultsClient({
 
   const activeRanking = competitionRankings.find(c => c.id === activeComp);
   const theme = judgingTheme(activeRanking?.judging?.status);
-  const activeView = activeRanking ? (viewOverride[activeRanking.id] ?? activeRanking.resultScope) : "NATIONAL";
+  const defaultView: ResultsView = activeRanking?.rankByGrade ? "GRADE" : activeRanking?.resultScope ?? "NATIONAL";
+  const activeView: ResultsView = activeRanking ? (viewOverride[activeRanking.id] ?? defaultView) : "NATIONAL";
+  const useGradeGroups = activeView === "GRADE" && (activeRanking?.gradeGroups?.length ?? 0) > 0;
   const useStateGroups = activeView === "STATE" && (activeRanking?.stateGroups.length ?? 0) > 0;
   const hasData = useStateGroups
     ? (activeRanking?.stateGroups.length ?? 0) > 0
     : (activeRanking?.rankings.length ?? 0) > 0;
+  const viewOptions = ([["NATIONAL", "Kebangsaan"], ["STATE", "Negeri"], ["GRADE", "Darjah / Tingkatan"]] as const)
+    .filter(([v]) => v === "NATIONAL" || (v === "STATE" ? (activeRanking?.stateGroups.length ?? 0) > 0 : (activeRanking?.gradeGroups?.length ?? 0) > 0));
 
   const isDuel = activeRanking?.judgingMethod === "DUEL";
   // Shared table headers
@@ -476,11 +486,11 @@ export function EventResultsClient({
           </div>
         </div>
         <JudgingStatusStrip judging={activeRanking?.judging} />
-        {activeRanking && activeRanking.stateGroups.length > 0 && (
+        {activeRanking && viewOptions.length > 1 && (
           <div className="px-5 py-2 border-b flex items-center gap-2 flex-wrap text-xs">
             <span className="text-zinc-500">Paparan</span>
             <div className="inline-flex rounded-lg border bg-white p-0.5">
-              {([["NATIONAL", "Kebangsaan"], ["STATE", "Negeri"]] as const).map(([v, label]) => (
+              {viewOptions.map(([v, label]) => (
                 <button key={v} type="button"
                   onClick={() => setViewOverride(p => ({ ...p, [activeRanking.id]: v }))}
                   className={cn("rounded-md px-3 py-1 font-medium transition-colors",
@@ -490,9 +500,13 @@ export function EventResultsClient({
               ))}
             </div>
             <span className="text-zinc-400">
-              {activeView === activeRanking.resultScope
-                ? "Ikut Konfigurasi keputusan (Penghakiman)"
-                : `Konfigurasi keputusan: ${activeRanking.resultScope === "STATE" ? "Negeri" : "Kebangsaan"}`}
+              {activeView === defaultView
+                ? (activeRanking.rankByGrade
+                    ? `Kedudukan ikut darjah (Pertandingan)${activeRanking.resultScope === "STATE" ? " · dalam setiap negeri" : ""}`
+                    : "Ikut Konfigurasi keputusan (Penghakiman)")
+                : activeRanking.rankByGrade
+                  ? "Konfigurasi: kedudukan ikut darjah"
+                  : `Konfigurasi keputusan: ${activeRanking.resultScope === "STATE" ? "Negeri" : "Kebangsaan"}`}
             </span>
           </div>
         )}
@@ -511,6 +525,25 @@ export function EventResultsClient({
         {!activeRanking || !hasData ? (
           <div className="py-12 text-center text-sm text-zinc-400">
             {isDuel ? "Belum ada pusingan duel yang disahkan untuk pertandingan ini." : "Tiada markah direkodkan lagi untuk pertandingan ini."}
+          </div>
+        ) : useGradeGroups ? (
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>{thead}</thead>
+              <tbody>
+                {activeRanking.gradeGroups!.map((group) => (
+                  <Fragment key={group.key}>
+                    <tr className="bg-indigo-50 border-b border-indigo-100">
+                      <td colSpan={6} className="px-4 py-1.5">
+                        <span className="text-[11px] font-bold text-indigo-700 uppercase tracking-wide">{group.label}</span>
+                        <span className="ml-2 text-[10px] text-indigo-400">{group.teams.length} pasukan</span>
+                      </td>
+                    </tr>
+                    {group.teams.map(renderTeamRow)}
+                  </Fragment>
+                ))}
+              </tbody>
+            </table>
           </div>
         ) : useStateGroups ? (
           <div className="overflow-x-auto">
@@ -656,12 +689,15 @@ export function EventResultsClient({
               )}
             </div>
 
-            {/* Section 2: Ranked by — only shown if any competition has stateGroups */}
-            {!competitionRankings.every(c => c.stateGroups.length === 0) && (
+            {/* Section 2: Ranked by — only shown if any competition has stateGroups or gradeGroups */}
+            {competitionRankings.some(c => c.stateGroups.length > 0 || (c.gradeGroups?.length ?? 0) > 0) && (
               <div>
                 <p className="text-xs font-semibold text-zinc-500 uppercase tracking-wide mb-2">Susun Mengikut</p>
-                <div className="flex gap-2">
-                  {([["config", "Ikut konfigurasi"], ["national", "Kebangsaan"], ["state", "Negeri"]] as const).map(([v, label]) => (
+                <div className="flex flex-wrap gap-2">
+                  {([["config", "Ikut konfigurasi"], ["national", "Kebangsaan"], ["state", "Negeri"], ["grade", "Darjah / Tingkatan"]] as const)
+                    .filter(([v]) => v !== "grade" || competitionRankings.some(c => (c.gradeGroups?.length ?? 0) > 0))
+                    .filter(([v]) => v !== "state" || competitionRankings.some(c => c.stateGroups.length > 0))
+                    .map(([v, label]) => (
                     <button key={v} type="button"
                       onClick={() => setDlRankedBy(v)}
                       className={cn(

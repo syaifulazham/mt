@@ -7,6 +7,8 @@ import { competitionTitle } from "@/lib/competition-split";
 import { duelStandings } from "@/lib/duel";
 import { loadRounds } from "@/lib/duel-server";
 import { resolveResultScope, type ResultScope } from "@/lib/resultScope";
+import { highestGrade, type ClassGrade } from "@/lib/class-grade";
+import { gradesByParticipant } from "@/lib/class-grade-server";
 
 // Competition rankings from judging scores — shared by the public results
 // board (/api/results/[slug]) and the announcer board (/api/announce/[slug]).
@@ -45,6 +47,8 @@ export interface RankingEntry {
   members: { id: string; name: string; contingentId?: string; contingentName?: string }[];
   /** Set for a merged state team ("JOHOR A"): its registered teams. */
   mergedTeams?: { id: string; name: string; contingentName: string }[];
+  /** Set when the competition ranks by class grade: the team's grade (its highest member's). */
+  grade?: ClassGrade | null;
 }
 
 export interface CompetitionResult {
@@ -72,6 +76,8 @@ export interface CompetitionResult {
   countInMedals: boolean;
   /** "SCORE" (judging templates: totals are marks) or "DUEL" (Kedudukan Akhir: totals are duel points). */
   judgingMethod: string;
+  /** Ranked within each class grade (Pertandingan → Kedudukan ikut darjah); entries carry `grade`. `rank` stays the overall one — group with groupByGrade. */
+  rankByGrade: boolean;
 }
 
 type Agg = { totalScore: number; bestTime: number | null };
@@ -190,7 +196,7 @@ export async function computeCompetitionResults(
         resultScope: "NATIONAL",
         judgingVerifiedAt: wc.judgingVerifiedAt,
         verifiedStateIds: [],
-        splitLabel: "", isSplit: false, countInMedals: true, judgingMethod: "SCORE",
+        splitLabel: "", isSplit: false, countInMedals: true, judgingMethod: "SCORE", rankByGrade: false,
         ...rankSplit(registrations.map((reg) => {
           const agg = scoreMap.get(reg.id) ?? { totalScore: 0, bestTime: null };
           return {
@@ -259,6 +265,7 @@ export async function computeCompetitionResults(
       id: ec.id,
       name: competitionTitle(ec.competition.name, ec.splitLabel),
       splitLabel: ec.splitLabel, isSplit: !!ec.parentId, countInMedals: ec.countInMedals, judgingMethod: ec.judgingMethod,
+      rankByGrade: ec.rankByGrade,
       code: ec.competition.code,
       targetGroups: ec.competition.targetGroups.map(t => ({ code: t.targetGroup.code, name: t.targetGroup.name })),
       judgingStatus: ec.judgingStatus,
@@ -300,6 +307,13 @@ export async function computeCompetitionResults(
   }
   const vs = await verifiedStatesBy("event", competitions.map(c => c.id));
   for (const c of competitions) c.verifiedStateIds = vs.get(c.id) ?? [];
+  // Ranked by class grade: each team's grade, from its members.
+  const graded = competitions.filter(c => c.rankByGrade);
+  if (graded.length) {
+    const all = graded.flatMap(c => [...c.rankings, ...c.foreignRankings]);
+    const grades = await gradesByParticipant(all.flatMap(e => e.members.map(m => m.id)));
+    for (const e of all) e.grade = highestGrade(e.members.map(m => grades.get(m.id)));
+  }
   return competitions;
 }
 

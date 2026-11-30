@@ -8,6 +8,7 @@ import {
   ArrowLeft, Check, CalendarDays, BookOpen, Link2, Unlink, AlertCircle, X, GitMerge, Settings, Globe2,
   Gavel, Copy, Network, Fingerprint, AlertTriangle, ListChecks, Joystick, Plane, Pin, ChevronDown, MapPin, Wifi, Lock, Layers,
   type LucideIcon,
+  GraduationCap,
 } from "lucide-react";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
@@ -114,6 +115,8 @@ type EventCompLink = {
   portalAccess: "PUBLIC" | "RESTRICTED";
   /** Exempt from the event's single-participation rule (both ways). */
   soloExempt: boolean;
+  /** Results (Keputusan, Scoreboard, certificates "ikut konfigurasi") ranked within each class grade. */
+  rankByGrade: boolean;
   picName: string | null; picContact: string | null; maxTeams: number;
   eptimEduCourseId:    string | null;
   eptimEduCourseTitle: string | null;
@@ -1839,6 +1842,17 @@ function CompetitionsSection({ eventId, canWrite, refreshKey, singleEntry }: { e
     } finally { setPublishBusy(null); }
   }
 
+  /** Rank within each class grade (Darjah / Tingkatan) — Keputusan, Scoreboard and certificates. */
+  async function setRankByGrade(link: EventCompLink, rankByGrade: boolean) {
+    setPublishBusy(link.id);
+    try {
+      const res = await fetch(`/api/v2/organizer/events/${eventId}/competitions/${link.id}`, {
+        method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ rankByGrade }),
+      });
+      if (res.ok) setLinks(prev => prev.map(l => (l.id === link.id ? { ...l, rankByGrade } : l)));
+    } finally { setPublishBusy(null); }
+  }
+
   async function setOnline(link: EventCompLink, isOnline: boolean) {
     if (link.isOnline === isOnline) return;
     setModeBusy(link.id);
@@ -2132,8 +2146,8 @@ function CompetitionsSection({ eventId, canWrite, refreshKey, singleEntry }: { e
                         </div>
                         )}
                       </div>
-                      {/* EptimEdu course badge / link button */}
-                      <div className="mt-1">
+                      {/* EptimEdu course badge / link button · Kedudukan ikut darjah */}
+                      <div className="mt-1 flex flex-wrap items-center gap-1.5">
                         {canWrite ? (
                           <button type="button" onClick={() => setLinkCourseFor(link)}
                             className={`flex items-center gap-1.5 rounded px-2 py-0.5 text-xs transition-colors w-fit ${
@@ -2151,6 +2165,19 @@ function CompetitionsSection({ eventId, canWrite, refreshKey, singleEntry }: { e
                             <span>{link.eptimEduCourseTitle}</span>
                           </div>
                         ) : null}
+                        <button type="button" disabled={!canWrite || publishBusy === link.id}
+                          onClick={() => setRankByGrade(link, !link.rankByGrade)}
+                          title={link.rankByGrade
+                            ? "Kedudukan ikut darjah / tingkatan: Keputusan, Scoreboard dan sijil (Results by: ikut konfigurasi) menyusun kedudukan dalam setiap darjah. Pasukan: darjah tertinggi ahlinya. Klik untuk matikan."
+                            : "Kedudukan tidak diasingkan mengikut darjah. Klik untuk menyusun kedudukan dalam setiap darjah / tingkatan (cth. kuiz Asia Spark ikut darjah)."}
+                          className={`flex items-center gap-1.5 rounded px-2 py-0.5 text-xs transition-colors w-fit ${
+                            link.rankByGrade
+                              ? "bg-indigo-600 text-white border border-indigo-600 hover:bg-indigo-700"
+                              : "border border-dashed border-zinc-200 text-zinc-400 hover:border-zinc-300 hover:text-zinc-600"
+                          } ${!canWrite ? "cursor-default" : ""}`}>
+                          <GraduationCap className="h-3 w-3 shrink-0" />
+                          <span>Kedudukan ikut darjah: {link.rankByGrade ? "Ya" : "Tidak"}</span>
+                        </button>
                       </div>
                       {/* Eptim CSI competition + cases — only for CSI-integrated competitions */}
                       {link.competition.thirdPartyIntegration === "eptim-csi" && (

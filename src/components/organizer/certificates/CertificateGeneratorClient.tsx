@@ -24,7 +24,7 @@ type Job = {
   createdBy: string | null; createdAt: string; completedAt: string | null; eventName: string | null;
   config: { eventId?: string; eventIds?: string[]; onePerCompetition?: boolean; eventRules?: Record<string, EventRule>; competitionCodes?: string[]; attendedOnly?: boolean; rankFrom?: number; rankTo?: number;
             verifiedOnly?: boolean; contingentType?: string; eventNameOverride?: string; rowCount?: number;
-            resultsBy?: ResultsBy;
+            resultsBy?: ResultsBy; rankByGrade?: boolean;
             distributionLevel?: DistLevel };
 };
 type ResultsBy = "CONFIG" | "NATIONAL" | "STATE" | "INTERNATIONAL";
@@ -130,6 +130,7 @@ function describe(j: Job, withResultsBy = true) {
   if (j.eventName) parts.push(j.eventName);
   if (RESULT_WINNERS.includes(j.source) || j.source === "EVENT_WINNERS_PREGEN") {
     if (withResultsBy) parts.push(RESULTS_BY_SHORT[c.resultsBy ?? "NATIONAL"]);
+    if (c.rankByGrade) parts.push("Ikut darjah/tingkatan");
     parts.push(`Kedudukan ${c.rankFrom ?? 1} – ${c.rankTo ?? 3}${c.verifiedOnly === false ? " · termasuk belum disahkan" : ""}`);
   }
   if (RESULT_WINNERS.includes(j.source) || j.source === "EVENT_WINNERS_PREGEN") {
@@ -189,6 +190,7 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
   const [rankTo, setRankTo] = useState(c?.rankTo ?? 3);
   const [verifiedOnly, setVerifiedOnly] = useState(c?.verifiedOnly ?? true);
   const [resultsBy, setResultsBy] = useState<ResultsBy>(c?.resultsBy ?? "CONFIG");
+  const [rankByGrade, setRankByGrade] = useState(c?.rankByGrade ?? false);
   const [contingentType, setContingentType] = useState(c?.contingentType ?? "");
   const [customText, setCustomText] = useState("");
   const [eventNameOverride, setOverride] = useState(c?.eventNameOverride ?? "");
@@ -248,7 +250,9 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
         config: { eventId: chosenEvents[0], eventIds: chosenEvents, onePerCompetition, competitionCodes: codes,
                   attendedOnly: chosenEvents[0] ? ruleOf(chosenEvents[0]).attendedOnly : attendedOnly,
                   eventRules: participation || winnersLike ? Object.fromEntries(chosenEvents.map(id => [id, ruleOf(id)])) : undefined,
-                  rankFrom, rankTo, verifiedOnly, resultsBy, contingentType, eventNameOverride, distributionLevel,
+                  rankFrom, rankTo, verifiedOnly, resultsBy,
+                  rankByGrade: RESULT_WINNERS.includes(source as Source) && resultsBy !== "INTERNATIONAL" && rankByGrade,
+                  contingentType, eventNameOverride, distributionLevel,
                   rows: source === "CUSTOM" ? customRows : undefined },
       }) });
       onCreated();
@@ -466,6 +470,23 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
                         : "Kedudukan merentas semua negeri."}
                     </span>
                   </div>
+                  {RESULT_WINNERS.includes(source as Source) && resultsBy !== "INTERNATIONAL" && (
+                    <div className="flex flex-wrap items-center gap-2 text-xs">
+                      <span className="w-28 text-zinc-500">Rank by class grade?</span>
+                      {([[false, "No"], [true, "Yes"]] as const).map(([v, l]) => (
+                        <button key={l} type="button" onClick={() => setRankByGrade(v)}
+                          className={cn("rounded-md border px-2.5 py-1 font-medium transition-colors",
+                            rankByGrade === v ? "border-[#085782] bg-[#085782] text-white" : "bg-white text-zinc-600 hover:bg-zinc-50")}>
+                          {l}
+                        </button>
+                      ))}
+                      <span className="text-zinc-400">
+                        {rankByGrade ? "Kedudukan dikira semula dalam setiap darjah / tingkatan (cth. Asia Spark Quizzly). Pasukan: darjah tertinggi ahlinya. Medan {{class_grade}} mencetak darjah."
+                          : resultsBy === "CONFIG" ? "Ikut konfigurasi pertandingan (Pertandingan → Kedudukan ikut darjah)."
+                          : "Kedudukan tidak diasingkan mengikut darjah / tingkatan."}
+                      </span>
+                    </div>
+                  )}
                   <div className="flex items-center gap-2 text-xs">
                     <span className="w-28 text-zinc-500">Kedudukan</span>
                     <input type="number" min={1} value={rankFrom} onChange={e => setRankFrom(Number(e.target.value) || 1)} className={cn(sel, "h-8 w-16")} />

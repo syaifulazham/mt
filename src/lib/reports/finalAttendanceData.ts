@@ -1,4 +1,5 @@
 import { db } from "@/lib/db";
+import { gradeOf } from "@/lib/class-grade";
 
 // Laporan Kehadiran Akhir — who actually took part, split by how the
 // competition was run in the event:
@@ -111,27 +112,6 @@ const LEVEL_ORDER = ["KINDERGARTEN", "PRIMARY", "SECONDARY", "YOUTH", "SPECIAL"]
 const LEVEL_LABEL: Record<string, string> = {
   KINDERGARTEN: "Prasekolah", PRIMARY: "Sekolah Rendah", SECONDARY: "Sekolah Menengah", YOUTH: "Belia", SPECIAL: "Pendidikan Khas",
 };
-
-/** Class grade, normalised into a sortable key and a label. Free text (Belia) is bucketed. */
-function gradeOf(eduLevel: string, raw: string | null): { key: string; label: string } {
-  const g = (raw ?? "").trim();
-  const digit = g.match(/\d/)?.[0];
-  if (eduLevel === "KINDERGARTEN") {
-    const age = g.match(/[56]/)?.[0];
-    return age ? { key: `0-${age}`, label: `Prasekolah ${age} tahun` } : { key: "0-9", label: "Prasekolah" };
-  }
-  if (eduLevel === "PRIMARY")
-    return digit ? { key: `1-${digit}`, label: `Darjah ${digit}` } : { key: "1-9", label: "Darjah (tidak dinyatakan)" };
-  if (eduLevel === "SECONDARY")
-    return digit ? { key: `2-${digit}`, label: `Tingkatan ${digit}` } : { key: "2-9", label: "Tingkatan (tidak dinyatakan)" };
-  const s = g.toLowerCase();
-  if (/ting(katan)?\s*6|^t6$|6\s*atas/.test(s)) return { key: "3-1", label: "Tingkatan 6" };
-  if (/matrik/.test(s)) return { key: "3-2", label: "Matrikulasi" };
-  if (/dip|siploma|dvm/.test(s)) return { key: "3-3", label: "Diploma / DVM" };
-  if (/sem|tahun|year|^\d$/.test(s)) return { key: "3-4", label: "IPT (tahun / semester)" };
-  if (!s) return { key: "3-9", label: "Tidak dinyatakan" };
-  return { key: "3-8", label: "Lain-lain" };
-}
 
 function stateName(c: {
   state: { name: string } | null;

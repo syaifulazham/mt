@@ -24,6 +24,7 @@ export const CERT_FIELD_TOKENS = [
   "event_name",
   "award_title",
   "rank",
+  "class_grade",
   "serial_number",
   "unique_code",
   "issue_date",
@@ -51,6 +52,7 @@ export const CERT_FIELDS: ReadonlyArray<{
   { token: "event_name",       label: "Event name",          sample: "ZON TENGAH" },
   { token: "award_title",      label: "Award title",            sample: "TEMPAT PERTAMA" },
   { token: "rank",             label: "Rank",           sample: "1" },
+  { token: "class_grade",      label: "Class grade (Darjah / Tingkatan)", sample: "Tingkatan 1" },
   { token: "serial_number",    label: "Serial number",            sample: "MT26/PART/000001" },
   { token: "unique_code",      label: "Verification code",      sample: "a1b2c3d4e5f6" },
   { token: "issue_date",       label: "Issue date",  sample: "15/09/2026" },
@@ -88,6 +90,8 @@ export type CertFieldSource = {
   eventName:       string | null;
   awardTitle:      string | null;
   rank:            number | null;
+  /** Darjah / Tingkatan snapshot; absent on certificates issued before it existed. */
+  classGrade?:     string | null;
   serialNumber:    string;
   uniqueCode:      string;
   issuedAt:        Date | null;
@@ -118,6 +122,7 @@ export function resolveFieldToken(token: string, src: CertFieldSource): string |
     case "event_name":       return src.eventName        ?? "";
     case "award_title":      return src.awardTitle       ?? "";
     case "rank":             return src.rank === null ? "" : String(src.rank);
+    case "class_grade":      return src.classGrade       ?? "";
     case "serial_number":    return src.serialNumber;
     case "unique_code":      return src.uniqueCode;
     case "issue_date":       return formatIssueDate(src.issuedAt);
@@ -142,6 +147,7 @@ export function sampleFieldSource(season: { name: string; year: number }): CertF
     eventName:       by("event_name"),
     awardTitle:      by("award_title"),
     rank:            1,
+    classGrade:      by("class_grade"),
     serialNumber:    by("serial_number"),
     uniqueCode:      by("unique_code"),
     issuedAt:        new Date(),

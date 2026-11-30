@@ -74,6 +74,8 @@ type RankEntry = {
   /** Duel competitions: the final position — the total is duel points, shown whole. */
   order?: number | null;
   members: { id: string; name: string }[];
+  /** Competitions ranked by class grade: the team's Darjah / Tingkatan. */
+  grade?: { key: string; label: string } | null;
 };
 
 
@@ -86,6 +88,8 @@ type CompetitionResult = {
   verifiedStateIds?: string[];
   /** "STATE": ranked per state only — the board stays in Negeri view. */
   resultScope?: "NATIONAL" | "STATE";
+  /** Ranked within each class grade (Pertandingan → Kedudukan ikut darjah): the board picks a grade. */
+  rankByGrade?: boolean;
   rankings: RankEntry[];
   /** The event's shared-rank rule (Penghakiman → Tetapan global). */
   rankMode?: SharedRankMode;
@@ -753,6 +757,7 @@ export function ResultsBoardClient({ slug }: { slug: string }) {
   const [viewPick, setViewPick] = useState<{ compId: string; mode: "national" | "state" | "international" } | null>(null);
   const [selectedState, setSelectedState] = useState<string | null>(null);
   const [showStateModal, setShowStateModal] = useState(false);
+  const [selectedGrade, setSelectedGrade] = useState<string | null>(null);
   const [scales, setScales] = useState<ScaleConfig>(() =>
     typeof document === "undefined" ? DEFAULT_SCALES : readScaleCookie()
   );
@@ -956,7 +961,7 @@ export function ResultsBoardClient({ slug }: { slug: string }) {
     (activeResult.verified || (activeResult.verifiedStateIds ?? []).includes(currentStateId));
 
   // Rankings after applying view filter, re-ranked from 1 within the filtered set
-  const filteredRankings: RankEntry[] = (() => {
+  const viewRankings: RankEntry[] = (() => {
     if (!activeResult) return [];
     if (viewMode !== "state") return activeResult.rankings;
     const stateId = currentStateId;
@@ -964,6 +969,16 @@ export function ResultsBoardClient({ slug }: { slug: string }) {
     // Re-ranked within the state; equal score and time share a rank.
     return withSharedRanks(activeResult.rankings.filter(r => r.stateId === stateId), compareScoreTime, activeResult.rankMode);
   })();
+  // Ranked by class grade: one grade at a time (within the state in Negeri view), re-ranked from 1.
+  const gradeMode = !!activeResult?.rankByGrade && viewMode !== "international";
+  const availableGrades = gradeMode
+    ? [...new Map(viewRankings.map(r => [r.grade?.key ?? "9-9", r.grade?.label ?? "Tidak dinyatakan"])).entries()]
+        .sort(([a], [b]) => a.localeCompare(b)).map(([key, label]) => ({ key, label }))
+    : [];
+  const currentGrade = availableGrades.find(g => g.key === selectedGrade) ?? availableGrades[0] ?? null;
+  const filteredRankings: RankEntry[] = gradeMode && currentGrade
+    ? withSharedRanks(viewRankings.filter(r => (r.grade?.key ?? "9-9") === currentGrade.key), compareScoreTime, activeResult?.rankMode)
+    : viewRankings;
 
   return (
     <div className={cn("min-h-screen text-white", isWalkIn ? "bg-gradient-to-br from-purple-950 via-violet-900 to-indigo-950" : "bg-gradient-to-br from-slate-950 via-slate-900 to-slate-950")}>
@@ -1193,6 +1208,23 @@ export function ResultsBoardClient({ slug }: { slug: string }) {
         </div>
       )}
 
+      {/* Class grade picker (competitions ranked by Darjah / Tingkatan) */}
+      {activeResult && gradeMode && availableGrades.length > 0 && (
+        <div className="max-w-4xl mx-auto px-6 pb-4 flex items-center justify-center gap-1.5 flex-wrap">
+          {availableGrades.map(g => (
+            <button key={g.key} onClick={() => setSelectedGrade(g.key)}
+              className={cn(
+                "px-4 py-1 rounded-full text-xs font-bold transition-all",
+                currentGrade?.key === g.key
+                  ? "bg-indigo-500 text-white shadow-lg"
+                  : "text-white/40 hover:text-white/70 bg-white/5 hover:bg-white/10",
+              )}>
+              {g.label}
+            </button>
+          ))}
+        </div>
+      )}
+
       {/* State picker modal */}
       {showStateModal && (
         <div
@@ -1292,7 +1324,7 @@ export function ResultsBoardClient({ slug }: { slug: string }) {
           entry={spotlight}
           eventName={data.event.name}
           competitionCode={activeResult?.code}
-          competitionName={activeResult?.name}
+          competitionName={gradeMode && currentGrade ? `${activeResult?.name} · ${currentGrade.label}` : activeResult?.name}
           onClose={() => setSpotlight(null)}
           isWalkIn={isWalkIn}
           scales={scales}

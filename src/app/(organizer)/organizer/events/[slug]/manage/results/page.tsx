@@ -13,6 +13,8 @@ import { hiddenMembers, mergeByLead, mergesByEc } from "@/lib/team-merge-server"
 import { loadSpecialAwards } from "@/lib/special-awards";
 import { competitionTitle } from "@/lib/competition-split";
 import { SpecialAwardsSummary } from "@/components/organizer/awards/SpecialAwardsSummary";
+import { groupByGrade } from "@/lib/class-grade";
+import { gradesByTeam } from "@/lib/class-grade-server";
 
 export const metadata: Metadata = { title: "Keputusan" };
 
@@ -30,7 +32,7 @@ export default async function EventResultsPage({ params }: { params: Promise<{ s
         select: {
           id: true,
           judgingStatus: true, judgingVerifiedAt: true, judgingVerifiedBy: true,
-          resultScope: true, judgingMethod: true, duelConfig: true, splitLabel: true,
+          resultScope: true, judgingMethod: true, duelConfig: true, splitLabel: true, rankByGrade: true,
           competition: {
             select: {
               id: true,
@@ -84,7 +86,13 @@ export default async function EventResultsPage({ params }: { params: Promise<{ s
     resultScope: ResultScope;
     /** "DUEL": rankings are the Kedudukan Akhir (totals are duel points). */
     judgingMethod: string;
+    /** Pertandingan → Kedudukan ikut darjah: the page opens on gradeGroups. */
+    rankByGrade: boolean;
+    /** Ranked within each class grade (per state × grade when resultScope is STATE). */
+    gradeGroups: GradeGroup[];
   };
+
+  type GradeGroup = { key: string; label: string; teams: RankEntry[] };
 
   const competitionRankings: CompetitionRankingOut[] = [];
   // Per-state judging rows ("Semua" + states with teams) for the verification table.
@@ -135,9 +143,12 @@ export default async function EventResultsPage({ params }: { params: Promise<{ s
           return { stateId, stateName: g.stateName, bestScore: teams[0]?.totalScore ?? 0, teams };
         })
         .sort((a, b) => a.stateName.localeCompare(b.stateName));
+      const gradeGroups: GradeGroup[] = ec.rankByGrade
+        ? groupByGrade(ordered, compareScoreTime, rankMode, resultScope === "STATE").map((g) => ({ key: g.key, label: g.label, teams: g.rows.map((e) => toRow(e, e.rank)) }))
+        : [];
       competitionRankings.push({
         id: ec.id, name: competitionTitle(ec.competition.name, ec.splitLabel), code: ec.competition.code,
-        targetGroup, judging, rankings, stateGroups, resultScope, judgingMethod: "DUEL",
+        targetGroup, judging, rankings, stateGroups, resultScope, judgingMethod: "DUEL", rankByGrade: ec.rankByGrade, gradeGroups,
       });
       continue;
     }
@@ -160,6 +171,7 @@ export default async function EventResultsPage({ params }: { params: Promise<{ s
       competitionRankings.push({
         id: ec.id, name: competitionTitle(ec.competition.name, ec.splitLabel), code: ec.competition.code,
         targetGroup, judging, rankings: [], stateGroups: [], resultScope, judgingMethod: ec.judgingMethod,
+        rankByGrade: ec.rankByGrade, gradeGroups: [],
       });
       continue;
     }
@@ -231,6 +243,7 @@ export default async function EventResultsPage({ params }: { params: Promise<{ s
     const rankings: RankEntry[] = withSharedRanks([...teamsWithScores].sort(compareScore), compareScore, rankMode);
 
     let stateGroups: StateGroup[] = [];
+    let gradeGroups: GradeGroup[] = [];
     // Always built, so either view can be shown; the default follows resultScope.
     {
       const stateIdSet = new Set(teamsWithScores.map((t) => t.effectiveStateId).filter(Boolean) as string[]);
@@ -239,6 +252,21 @@ export default async function EventResultsPage({ params }: { params: Promise<{ s
         select: { id: true, name: true },
       });
       const stateNameMap = new Map(states.map((s) => [s.id, s.name]));
+
+      if (ec.rankByGrade) {
+        const grades = await gradesByTeam(teamsWithScores.map((t) => t.teamId));
+        const graded = [...teamsWithScores].sort(compareScore).map((t) => ({
+          ...t, grade: grades.get(t.teamId), stateId: t.effectiveStateId,
+          stateName: t.effectiveStateId ? stateNameMap.get(t.effectiveStateId) ?? null : null,
+        }));
+        gradeGroups = groupByGrade(graded, compareScore, rankMode, resultScope === "STATE").map((g) => ({
+          key: g.key, label: g.label,
+          teams: g.rows.map((t) => ({
+            teamId: t.teamId, teamName: t.teamName, contingentName: t.contingentName, contingentLogo: t.contingentLogo,
+            totalScore: t.totalScore, bestTime: t.bestTime, rank: t.rank, selected: t.selected,
+          })),
+        }));
+      }
 
       const groupMap = new Map<string, { stateName: string; teams: TeamWithScore[] }>();
       for (const t of teamsWithScores) {
@@ -265,6 +293,7 @@ export default async function EventResultsPage({ params }: { params: Promise<{ s
     competitionRankings.push({
       id: ec.id, name: competitionTitle(ec.competition.name, ec.splitLabel), code: ec.competition.code,
       targetGroup, judging, rankings, stateGroups, resultScope, judgingMethod: ec.judgingMethod,
+      rankByGrade: ec.rankByGrade, gradeGroups,
     });
   }
 
