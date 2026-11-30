@@ -64,6 +64,8 @@ export type CustomRow = {
 export type GeneratorConfig = {
   /** The organizer's own name for this generator, shown on its card. */
   label?: string;
+  /** The card's colour on the Generator page: a preset key (sky, emerald…) or "#rrggbb". */
+  cardColor?: string;
   /** The first of eventIds (kept for older readers and single-event sources). */
   eventId?: string;
   /**
@@ -169,6 +171,7 @@ export function normalizeConfig(source: GeneratorSource, raw: GeneratorConfig | 
     return { error: "Sumber data ini menyokong satu acara sahaja." };
   const cfg: GeneratorConfig = {
     label:             raw?.label?.trim().slice(0, 120) || undefined,
+    cardColor:         raw?.cardColor && /^(#[0-9a-fA-F]{6}|[a-z]{2,16})$/.test(raw.cardColor) && raw.cardColor !== "default" ? raw.cardColor : undefined,
     eventId:           ids[0],
     eventIds:          ids.length > 1 ? ids : undefined,
     onePerCompetition: ids.length > 1 && !!raw?.onePerCompetition || undefined,

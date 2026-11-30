@@ -11,6 +11,7 @@ import { PregenLinkDialog } from "./PregenLinkDialog";
 import { GeneratorSampleDialog } from "./GeneratorSampleDialog";
 import { GeneralParticipationSection } from "./GeneralParticipationSection";
 import { RegenerateByRequestDialog } from "./RegenerateByRequestDialog";
+import { CARD_PRESETS, cardColors, cardStyle, isHexColor } from "./generatorCardStyle";
 
 // Certificates → Generator. A generator = template + recipient data
 // (event participants / event winners / all registered / custom) + settings.
@@ -23,7 +24,7 @@ type Job = {
   id: string; templateId: string; templateName: string; templateType: string | null; source: Source; status: string;
   total: number; created: number; skipped: number; error: string | null;
   createdBy: string | null; createdAt: string; completedAt: string | null; eventName: string | null;
-  config: { label?: string; eventId?: string; eventIds?: string[]; onePerCompetition?: boolean; eventRules?: Record<string, EventRule>; competitionCodes?: string[]; attendedOnly?: boolean; rankFrom?: number; rankTo?: number;
+  config: { label?: string; cardColor?: string; eventId?: string; eventIds?: string[]; onePerCompetition?: boolean; eventRules?: Record<string, EventRule>; competitionCodes?: string[]; attendedOnly?: boolean; rankFrom?: number; rankTo?: number;
             verifiedOnly?: boolean; contingentType?: string; eventNameOverride?: string; rowCount?: number;
             resultsBy?: ResultsBy; rankByGrade?: boolean;
             distributionLevel?: DistLevel };
@@ -185,6 +186,7 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
   const [codes, setCodes] = useState<string[]>(c?.competitionCodes ?? []);
   const [onePerCompetition, setOnePerCompetition] = useState(c?.onePerCompetition ?? false);
   const [label, setLabel] = useState(editing ? c?.label ?? "" : "");
+  const [cardColor, setCardColor] = useState(c?.cardColor ?? "default");
   const [eventRules, setEventRules] = useState<Record<string, EventRule>>(c?.eventRules ?? {});
   // The old single switch: the default for events without a rule of their own.
   const attendedOnly = c?.attendedOnly ?? false;
@@ -249,7 +251,7 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
     try {
       await call(editing ? `${API}/${editing.id}` : API, { method: editing ? "PUT" : "POST", body: JSON.stringify({
         templateId, source,
-        config: { label, eventId: chosenEvents[0], eventIds: chosenEvents, onePerCompetition, competitionCodes: codes,
+        config: { label, cardColor, eventId: chosenEvents[0], eventIds: chosenEvents, onePerCompetition, competitionCodes: codes,
                   attendedOnly: chosenEvents[0] ? ruleOf(chosenEvents[0]).attendedOnly : attendedOnly,
                   eventRules: participation || winnersLike ? Object.fromEntries(chosenEvents.map(id => [id, ruleOf(id)])) : undefined,
                   rankFrom, rankTo, verifiedOnly, resultsBy,
@@ -287,6 +289,28 @@ function NewGenerator({ templates, events, onCreated, onCancel, initial, editing
         <input value={label} onChange={e => setLabel(e.target.value)} maxLength={120}
           placeholder="cth. ASC — Pemenang ikut darjah (Kebangsaan)"
           className="h-9 w-full max-w-xl rounded-md border bg-white px-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-sky-200" />
+      </div>
+      <div className="mb-3 space-y-1">
+        <p className="text-xs font-medium text-zinc-500">Warna kad</p>
+        <div className="flex flex-wrap items-center gap-1.5">
+          {CARD_PRESETS.map(p => (
+            <button key={p.key} type="button" onClick={() => setCardColor(p.key)} title={p.label}
+              className={cn("flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs transition-shadow",
+                cardColor === p.key ? "ring-2 ring-offset-1" : "hover:shadow-sm")}
+              style={{ backgroundColor: p.bg, borderColor: p.border, color: p.accent, ...(cardColor === p.key ? { ["--tw-ring-color" as string]: p.accent } : {}) }}>
+              <span className="h-3 w-3 rounded-full border" style={{ backgroundColor: p.border, borderColor: p.accent }} />
+              {p.label}
+            </button>
+          ))}
+          <label title="Warna sendiri"
+            className={cn("flex cursor-pointer items-center gap-1.5 rounded-md border px-2 py-1 text-xs",
+              isHexColor(cardColor) ? "ring-2 ring-offset-1" : "hover:shadow-sm")}
+            style={isHexColor(cardColor) ? { ...cardStyle(cardColor), color: cardColors(cardColor).accent, ["--tw-ring-color" as string]: cardColors(cardColor).accent } : undefined}>
+            <input type="color" value={isHexColor(cardColor) ? cardColor : "#085782"} onChange={e => setCardColor(e.target.value)}
+              className="h-4 w-5 cursor-pointer border-0 bg-transparent p-0" />
+            {isHexColor(cardColor) ? cardColor.toUpperCase() : "Warna sendiri…"}
+          </label>
+        </div>
       </div>
       <div className="flex flex-wrap items-start gap-3">
         <div className="space-y-1">
@@ -742,9 +766,12 @@ export function CertificateGeneratorClient({ initialGroupBy = "none" }: { initia
             const isRunning = running?.id === j.id;
             const pct = isRunning && running.total ? Math.round((running.processed / running.total) * 100) : j.status === "DONE" ? 100 : 0;
             return (
-              <div key={j.id} className="rounded-xl border bg-white p-4 shadow-sm">
+              <div key={j.id} className="rounded-xl border bg-white p-4 shadow-sm" style={cardStyle(j.config.cardColor)}>
                 {j.config.label && (
-                  <h3 className="mb-2.5 border-b pb-2 text-sm font-semibold text-zinc-800">{j.config.label}</h3>
+                  <h3 className="mb-2.5 border-b pb-2 text-sm font-semibold"
+                    style={{ color: cardColors(j.config.cardColor).accent, borderColor: cardColors(j.config.cardColor).border }}>
+                    {j.config.label}
+                  </h3>
                 )}
                 <div className="flex flex-wrap items-start gap-3">
                   <div className="w-64 min-w-0">
