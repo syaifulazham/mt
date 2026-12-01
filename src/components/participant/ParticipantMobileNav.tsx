@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, User, Swords, Trophy, BookOpen, Award, MessageCircle } from "lucide-react";
+import { LayoutDashboard, User, Swords, Trophy, BookOpen, Award, MessageCircle, ClipboardList } from "lucide-react";
 
 const NAV = [
   { href: "/participant/dashboard",    icon: LayoutDashboard, label: "Dashboard" },
@@ -11,10 +11,11 @@ const NAV = [
   { href: "/participant/competitions", icon: Trophy,          label: "Pertandingan" },
   { href: "/participant/bengkel",      icon: BookOpen,        label: "Bengkel" },
   { href: "/participant/certificates", icon: Award,           label: "Sijil" },
+  { href: "/participant/surveys",      icon: ClipboardList,   label: "Selidik" },
   { href: "/participant/chat",         icon: MessageCircle,   label: "AI Rimau" },
 ];
 
-export function ParticipantMobileNav() {
+export function ParticipantMobileNav({ surveys = false }: { surveys?: boolean }) {
   const pathname = usePathname();
 
   return (
@@ -25,7 +26,7 @@ export function ParticipantMobileNav() {
         borderTopColor: "var(--pt-border-color, #e4e4e7)",
       }}
     >
-      {NAV.map(({ href, icon: Icon, label }) => {
+      {NAV.filter((n) => surveys || n.href !== "/participant/surveys").map(({ href, icon: Icon, label }) => {
         const active = pathname.startsWith(href);
         return (
           <Link

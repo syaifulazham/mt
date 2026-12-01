@@ -7,6 +7,7 @@ import { ParticipantThemeProvider } from "@/components/participant/ParticipantTh
 import { ParticipantThemePicker } from "@/components/participant/ParticipantThemePicker";
 import { db } from "@/lib/db";
 import { participantMaySee } from "@/lib/pajsk/access";
+import { portalSurveys } from "@/lib/survey/respond";
 
 export default async function ParticipantPortalLayout({
   children,
@@ -16,12 +17,13 @@ export default async function ParticipantPortalLayout({
   const session = await getParticipantSession();
   if (!session) redirect("/participant/sign-in");
 
-  const [participant, pajsk] = await Promise.all([
+  const [participant, pajsk, surveys] = await Promise.all([
     db.participant.findUnique({
       where: { id: session.participantId },
       include: { contingent: { select: { name: true } } },
     }),
     participantMaySee(session.contingentId),
+    portalSurveys({ type: "PARTICIPANT", id: session.participantId }),
   ]);
 
   const contingentName = participant?.contingent?.name ?? "—";
@@ -57,7 +59,7 @@ export default async function ParticipantPortalLayout({
 
       {/* ── Body ───────────────────────────────────────────────────────── */}
       <div className="flex flex-1 overflow-hidden">
-        <ParticipantSidebar name={session.name} contingentName={contingentName} pajsk={pajsk} />
+        <ParticipantSidebar name={session.name} contingentName={contingentName} pajsk={pajsk} surveys={surveys.length > 0} />
         <main
           className="pt-main flex-1 overflow-y-auto p-6 pb-24 lg:pb-6"
           style={{ background: "var(--pt-main-bg, #f9fafb)" }}
@@ -66,7 +68,7 @@ export default async function ParticipantPortalLayout({
         </main>
       </div>
 
-      <ParticipantMobileNav />
+      <ParticipantMobileNav surveys={surveys.length > 0} />
     </ParticipantThemeProvider>
   );
 }

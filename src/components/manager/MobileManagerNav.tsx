@@ -21,6 +21,7 @@ import {
   Lock,
   UserCheck,
   Send,
+  ClipboardList,
 } from "lucide-react";
 
 // ── helpers ───────────────────────────────────────────────────────────────────
@@ -164,6 +165,7 @@ export function MobileManagerNav({ hasContingent }: { hasContingent: boolean }) 
     { href: "/manager/events",       icon: CalendarDays,  label: t("events"),       color: "bg-sky-500",    gated: true  },
     { href: "/manager/lms",          icon: BookOpen,      label: t("lms"),          color: "bg-amber-500",  gated: true  },
     { href: "/manager/certificates", icon: Award,         label: t("certificates"), color: "bg-pink-500",   gated: true  },
+    { href: "/manager/surveys",      icon: ClipboardList, label: t("surveys"),      color: "bg-fuchsia-600", gated: false },
   ];
 
   const moreActive = secondary.some((item) => !item.gated || hasContingent)

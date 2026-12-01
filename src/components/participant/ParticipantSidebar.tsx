@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { LayoutDashboard, User, Swords, Trophy, BookOpen, Award, MessageCircle, LogOut } from "lucide-react";
+import { LayoutDashboard, User, Swords, Trophy, BookOpen, Award, MessageCircle, LogOut, ClipboardList } from "lucide-react";
 
 const NAV = [
   { href: "/participant/dashboard",    icon: LayoutDashboard, label: "Dashboard" },
@@ -11,6 +11,7 @@ const NAV = [
   { href: "/participant/competitions", icon: Trophy,          label: "Pertandingan" },
   { href: "/participant/bengkel",      icon: BookOpen,        label: "Bengkel" },
   { href: "/participant/certificates", icon: Award,           label: "Sijil" },
+  { href: "/participant/surveys",      icon: ClipboardList,   label: "Kaji Selidik" },
   { href: "/participant/chat",         icon: MessageCircle,   label: "AI Rimau" },
 ];
 
@@ -20,9 +21,9 @@ const SIJIL_SUB = [
   { href: "/participant/certificates/pajsk", label: "PAJSK", beta: true },
 ];
 
-type Props = { name: string; contingentName: string; pajsk?: boolean };
+type Props = { name: string; contingentName: string; pajsk?: boolean; surveys?: boolean };
 
-export function ParticipantSidebar({ name, contingentName, pajsk = false }: Props) {
+export function ParticipantSidebar({ name, contingentName, pajsk = false, surveys = false }: Props) {
   const pathname = usePathname();
   const router   = useRouter();
 
@@ -40,7 +41,7 @@ export function ParticipantSidebar({ name, contingentName, pajsk = false }: Prop
       }}
     >
       <nav className="flex-1 space-y-0.5 px-3 py-4">
-        {NAV.map(({ href, icon: Icon, label }) => {
+        {NAV.filter((n) => surveys || n.href !== "/participant/surveys").map(({ href, icon: Icon, label }) => {
           const active = pathname.startsWith(href);
           const sub = pajsk && href === "/participant/certificates";
           return (

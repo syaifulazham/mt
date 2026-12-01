@@ -6,6 +6,8 @@ import { DashboardContingentCard } from "@/components/manager/DashboardContingen
 import { IncompleteIcAlert } from "@/components/manager/IncompleteIcAlert";
 import { MissingEthnicityAlert } from "@/components/manager/MissingEthnicityAlert";
 import { DashboardAcceptanceSection } from "@/components/manager/DashboardAcceptanceSection";
+import { SurveyBanner } from "@/components/survey/PortalSurveyList";
+import { portalSurveys } from "@/lib/survey/respond";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Dashboard" };
@@ -82,6 +84,8 @@ export default async function ManagerDashboardPage({
     ),
   }));
 
+  const surveys = await portalSurveys({ type: "MANAGER", id: profile.id });
+
   return (
     <div className="space-y-5">
       <div>
@@ -89,6 +93,7 @@ export default async function ManagerDashboardPage({
         <p className="text-sm text-zinc-500 dark:text-zinc-400 mt-0.5">{t("subtitle")}</p>
       </div>
 
+      <SurveyBanner surveys={surveys} base="/manager/surveys" lang={locale === "en" ? "en" : "ms"} />
       <IncompleteIcAlert />
       <MissingEthnicityAlert />
 

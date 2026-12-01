@@ -30,6 +30,9 @@ import {
   Wand2,
   Share2,
   ClipboardCheck,
+  ClipboardList,
+  FilePlus2,
+  BarChart3,
 } from "lucide-react";
 import type { OrganizerRole } from "@/types";
 
@@ -133,6 +136,16 @@ export const ORGANIZER_NAV: NavItem[] = [
         description: "Send a test email to check delivery." },
       { label: "Bulk Send", href: "/organizer/email/bulk", icon: Users2,
         description: "Email a filtered group of recipients." },
+    ],
+  },
+  {
+    label: "Survey", href: "/organizer/survey", icon: ClipboardList, roles: ["SUPER_ADMIN", "ADMIN"],
+    description: "Compose surveys and polls for managers and participants, and read their answers.",
+    children: [
+      { label: "Create", href: "/organizer/survey/create", icon: FilePlus2,
+        description: "Compose, publish and distribute surveys and polls." },
+      { label: "Feedback", href: "/organizer/survey/feedback", icon: BarChart3,
+        description: "Responses and results of each survey." },
     ],
   },
   {

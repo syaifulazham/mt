@@ -2,6 +2,8 @@ import { redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { getParticipantSession } from "@/lib/auth/participant-session";
 import { db } from "@/lib/db";
+import { SurveyBanner } from "@/components/survey/PortalSurveyList";
+import { portalSurveys } from "@/lib/survey/respond";
 import { isRestricted, participantEntryKeys } from "@/lib/portalAccess";
 import { DashboardClient } from "@/components/participant/DashboardClient";
 import type { SlotScheduleConfig } from "@/lib/walkin-slots";
@@ -545,7 +547,11 @@ export default async function DashboardPage() {
     };
   }
 
+  const surveys = await portalSurveys({ type: "PARTICIPANT", id: participant.id });
+
   return (
+    <>
+    <div className="mb-5 empty:hidden"><SurveyBanner surveys={surveys} base="/participant/surveys" lang="ms" /></div>
     <DashboardClient
       participant={{
         id:         participant.id,
@@ -571,5 +577,6 @@ export default async function DashboardPage() {
       quizzlyRegistered={!!participant.quizzlyAccess}
       hasIc={!!participant.ic?.replace(/\D/g, "")}
     />
+    </>
   );
 }

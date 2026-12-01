@@ -29,6 +29,7 @@ const isBorangRoute       = createRouteMatcher(["/borang(.*)"]);
 const isMediaRoute        = createRouteMatcher(["/media(.*)"]);
 const isAttendanceRoute   = createRouteMatcher(["/attendance(.*)"]);
 const isPajskVerifyRoute  = createRouteMatcher(["/sahkan-pajsk"]);
+const isSurveyRoute       = createRouteMatcher(["/survey/(.*)"]);
 const isDuelRoute         = createRouteMatcher(["/duel(.*)", "/vote/(.*)", "/scorecard(.*)", "/intl/(.*)", "/live/(.*)"]);
 // Auth.js uses /api/auth/* internally — must be fully public
 const isAuthJsInternalRoute = createRouteMatcher(["/api/auth(.*)"]);
@@ -136,6 +137,7 @@ export default clerkMiddleware(async (clerkAuth, req: NextRequest) => {
   if (isAttendanceRoute(req)) return NextResponse.next();
   if (isDuelRoute(req))       return NextResponse.next();
   if (isPajskVerifyRoute(req)) return NextResponse.next();
+  if (isSurveyRoute(req))     return NextResponse.next();
 
   // Run next-intl locale routing (handles locale prefix redirects + detection)
   return handleI18nRouting(req);

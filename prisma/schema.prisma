@@ -2445,3 +2445,155 @@ model VotingBallot {
   @@index([sessionId])
   @@map("voting_ballots")
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// SURVEYS — organizer-composed surveys and polls (src/lib/survey).
+// Organizer, manager, participant, state and event ids are opaque on purpose:
+// purging people or events must never cascade into collected answers.
+// Anonymous surveys: the recipient row only says "responded"; the response is
+// stored with recipientId null, a random id and a day-precision timestamp, so
+// the two cannot be joined.
+// ─────────────────────────────────────────────────────────────────────────────
+
+model Survey {
+  id          String  @id @default(uuid())
+  title       String
+  description String?
+  type        String  @default("SURVEY") // SURVEY | POLL (poll respondents see totals after answering)
+  status      String  @default("DRAFT") // DRAFT | PUBLISHED | CLOSED
+  anonymous   Boolean @default(false)
+
+  channelEmail       Boolean @default(false)
+  channelManager     Boolean @default(false)
+  channelParticipant Boolean @default(false)
+  /// Audience for every channel; empty = everyone.
+  stateIds           String[]
+  eventIds           String[]
+
+  emailSubject String?
+  emailMessage String?
+
+  closesAt    DateTime?
+  publishedAt DateTime?
+  closedAt    DateTime?
+  createdById   String
+  createdByName String
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  questions  SurveyQuestion[]
+  recipients SurveyRecipient[]
+  responses  SurveyResponse[]
+
+  @@index([status])
+  @@map("surveys")
+}
+
+model SurveyQuestion {
+  id        String  @id @default(uuid())
+  surveyId  String
+  sortOrder Int
+  type      String // BINARY | SINGLE | MULTIPLE | NUMBER | SLIDER
+  text      String
+  helpText  String?
+  required  Boolean @default(true)
+  weighted  Boolean @default(false) // option types only
+  minSelect Int? // MULTIPLE
+  maxSelect Int? // MULTIPLE
+  minValue  Float? // NUMBER (optional) / SLIDER (required)
+  maxValue  Float?
+  step      Float? // SLIDER; NUMBER with step 1 = whole numbers only
+  minLabel  String? // SLIDER end labels
+  maxLabel  String?
+
+  survey  Survey         @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  options SurveyOption[]
+  answers SurveyAnswer[]
+
+  @@index([surveyId, sortOrder])
+  @@map("survey_questions")
+}
+
+model SurveyOption {
+  id         String @id @default(uuid())
+  questionId String
+  sortOrder  Int
+  label      String
+  weight     Float?
+
+  question SurveyQuestion       @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  answers  SurveyAnswerOption[]
+
+  @@index([questionId, sortOrder])
+  @@map("survey_options")
+}
+
+/// One row per person per survey, whichever channel they come through: created
+/// when they are emailed or when they answer in a portal. `responded` flips once
+/// (atomically), which is what enforces one response per recipient.
+model SurveyRecipient {
+  id            String  @id @default(uuid())
+  surveyId      String
+  recipientType String // MANAGER | PARTICIPANT
+  recipientId   String // manager_profiles.id | contestants.id — opaque
+  name          String?
+  email         String? // lower-cased; null when never emailed
+  token         String? @unique // email link
+  emailStatus   String? // PENDING | SENDING | SENT | FAILED; null = not emailed
+  emailError    String?
+  claimedAt     DateTime?
+  sentAt        DateTime?
+  responded     Boolean @default(false)
+
+  survey   Survey          @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  response SurveyResponse?
+
+  @@unique([surveyId, recipientType, recipientId])
+  @@unique([surveyId, email])
+  @@index([surveyId, emailStatus])
+  @@index([recipientType, recipientId])
+  @@map("survey_recipients")
+}
+
+model SurveyResponse {
+  id             String   @id @default(uuid())
+  surveyId       String
+  recipientId    String?  @unique // survey_recipients.id; null when anonymous
+  respondentType String // MANAGER | PARTICIPANT
+  channel        String // EMAIL | MANAGER_PORTAL | PARTICIPANT_PORTAL
+  submittedAt    DateTime // truncated to the day when anonymous
+
+  survey    Survey           @relation(fields: [surveyId], references: [id], onDelete: Cascade)
+  recipient SurveyRecipient? @relation(fields: [recipientId], references: [id], onDelete: Cascade)
+  answers   SurveyAnswer[]
+
+  @@index([surveyId, submittedAt])
+  @@map("survey_responses")
+}
+
+model SurveyAnswer {
+  responseId String
+  questionId String
+  number     Float? // NUMBER / SLIDER
+
+  response SurveyResponse       @relation(fields: [responseId], references: [id], onDelete: Cascade)
+  question SurveyQuestion       @relation(fields: [questionId], references: [id], onDelete: NoAction)
+  options  SurveyAnswerOption[]
+
+  @@id([responseId, questionId])
+  @@index([questionId])
+  @@map("survey_answers")
+}
+
+model SurveyAnswerOption {
+  responseId String
+  questionId String
+  optionId   String
+
+  answer SurveyAnswer @relation(fields: [responseId, questionId], references: [responseId, questionId], onDelete: Cascade)
+  option SurveyOption @relation(fields: [optionId], references: [id], onDelete: NoAction)
+
+  @@id([responseId, questionId, optionId])
+  @@index([optionId])
+  @@map("survey_answer_options")
+}

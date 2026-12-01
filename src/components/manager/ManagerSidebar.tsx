@@ -17,6 +17,7 @@ import {
   Lock,
   UserCheck,
   Send,
+  ClipboardList,
 } from "lucide-react";
 
 const NAV = [
@@ -30,6 +31,7 @@ const NAV = [
   { href: "/manager/events",       icon: CalendarDays,  key: "events",       gated: true  },
   { href: "/manager/lms",          icon: BookOpen,      key: "lms",          gated: true  },
   { href: "/manager/certificates", icon: Award,         key: "certificates", gated: true  },
+  { href: "/manager/surveys",      icon: ClipboardList, key: "surveys",      gated: false },
 ] as const;
 
 function isActive(pathname: string, href: string) {
