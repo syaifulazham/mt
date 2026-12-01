@@ -4,14 +4,15 @@ import { cn } from "@/lib/utils";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, Copy, Eye, Loader2, Lock, Plus, Save, Send, Trash2, X } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, BarChart3, Copy, Eye, Loader2, Lock, Plus, Save, Send, Sparkles, Trash2, X } from "lucide-react";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SurveyForm } from "@/components/survey/SurveyForm";
 import {
-  isOptionType, publishProblems, QUESTION_TYPE_LABEL, QUESTION_TYPES,
+  isOptionType, MAX_QUESTIONS, publishProblems, QUESTION_TYPE_LABEL, QUESTION_TYPES,
   type OptionDef, type QuestionDef, type QuestionType, type SurveyInput, type SurveyStatus,
 } from "@/lib/survey/shared";
+import { SurveyAiDialog } from "./SurveyAiDialog";
 import { SurveyEmailPanel } from "./SurveyEmailPanel";
 import { api, btnGhost, btnPrimary, errText, inputCls, PickList, StatusBadge } from "./ui";
 
@@ -52,6 +53,7 @@ export function SurveyComposer({ initialId, initialStatus, initialResponses, ini
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [confirm, setConfirm] = useState<"publish" | "close" | null>(null);
   const [preview, setPreview] = useState(false);
+  const [ai, setAi] = useState(false);
 
   const locked = initialResponses > 0; // answers exist: wording only (the server enforces this too)
   const dirty = useMemo(() => JSON.stringify(s) !== JSON.stringify(saved), [s, saved]);
@@ -71,6 +73,17 @@ export function SurveyComposer({ initialId, initialStatus, initialResponses, ini
     [qs[i], qs[i + d]] = [qs[i + d], qs[i]];
     patch({ questions: qs });
   };
+
+  function applyAi(drafted: QuestionDef[], replace: boolean, wording: { title: string; description: string } | null) {
+    const questions = drafted.map((q) => ({ ...q, id: tmpId(), options: q.options.map((o) => ({ ...o, id: tmpId() })) }));
+    patch({
+      questions: replace ? questions : [...s.questions, ...questions],
+      ...(wording?.title ? { title: wording.title } : {}),
+      ...(wording?.description ? { description: wording.description } : {}),
+    });
+    setAi(false);
+    setMsg({ ok: true, text: `${questions.length} question(s) ${replace ? "replaced the previous ones" : "added"}. Review them, then save.` });
+  }
 
   async function save(stay = false): Promise<string | null> {
     setBusy(true); setMsg(null);
@@ -194,7 +207,10 @@ export function SurveyComposer({ initialId, initialStatus, initialResponses, ini
         </p>
       </Card>
 
-      <h2 className="text-base font-semibold text-zinc-900">Questions</h2>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-base font-semibold text-zinc-900">Questions</h2>
+        {!locked && <button type="button" className={btnGhost} onClick={() => setAi(true)}><Sparkles className="h-4 w-4 text-violet-600" />AI helper</button>}
+      </div>
       {s.questions.map((q, i) => (
         <QuestionEditor
           key={q.id} q={q} index={i} count={s.questions.length} locked={locked}
@@ -216,6 +232,7 @@ export function SurveyComposer({ initialId, initialStatus, initialResponses, ini
 
       {id && s.channelEmail && <SurveyEmailPanel id={id} published={status === "PUBLISHED"} dirty={dirty} states={states} events={events} />}
 
+      {ai && <SurveyAiDialog survey={s} room={Math.max(0, MAX_QUESTIONS - s.questions.length)} onClose={() => setAi(false)} onApply={applyAi} />}
       <ConfirmDialog
         open={confirm !== null} onOpenChange={(o) => { if (!o) setConfirm(null); }} loading={busy} destructive={false} cancelLabel="Cancel"
         title={confirm === "close" ? "Close this survey?" : status === "CLOSED" ? "Reopen this survey?" : "Publish this survey?"}

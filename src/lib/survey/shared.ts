@@ -57,7 +57,7 @@ export type SurveyInput = {
 // ── Parsing a save request ───────────────────────────────────────────────────
 // Lenient on completeness (drafts may be half-written), strict on shape.
 
-const MAX_QUESTIONS = 100;
+export const MAX_QUESTIONS = 100;
 const MAX_OPTIONS = 50;
 
 type Obj = Record<string, unknown>;
