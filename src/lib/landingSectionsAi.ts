@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiModel, type AiContext } from "@/lib/ai";
 import { db } from "@/lib/db";
 import { BACKGROUNDS, parseBlocks, type Background, type Block } from "@/lib/landingSections";
 
@@ -18,8 +18,8 @@ const BLOCK_GUIDE = `Blocks (JSON objects, each with a "type"):
 
 export type GeneratedSection = { title: string; eyebrow: string; background: Background; blocks: Block[] };
 
-export async function generateSection({ apiKey, prompt, language, useGallery, current }: {
-  apiKey: string;
+export async function generateSection({ ai, prompt, language, useGallery, current }: {
+  ai: AiContext;
   prompt: string;
   language: "ms" | "en";
   useGallery: boolean;
@@ -62,7 +62,7 @@ Return ONLY JSON of this shape:
 {"title":"...","eyebrow":"short label above the title (1-3 words)","background":"white"|"light"|"dark"|"brand","blocks":[ ... ]}
 Use 2-6 blocks. Do not repeat the title as a heading block.`;
 
-  const model = new GoogleGenerativeAI(apiKey).getGenerativeModel({
+  const model = geminiModel(ai, {
     model: "gemini-2.5-flash",
     generationConfig: { responseMimeType: "application/json", temperature: 0.7 },
   });

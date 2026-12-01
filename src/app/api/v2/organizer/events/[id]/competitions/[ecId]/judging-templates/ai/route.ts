@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOrganizerSession } from "@/lib/auth/session";
+import { organizerActor } from "@/lib/ai";
 import { db } from "@/lib/db";
 import { competitionTitle } from "@/lib/competition-split";
 import { AI_MAX_BYTES, AI_MAX_FILES, cleanDraft, draftTemplate, fileParts, saveTemplateDraft, type TemplateDraft } from "@/lib/judging-template-ai";
@@ -31,7 +32,7 @@ async function guard(params: Params["params"]) {
     },
   });
   if (!ec) return { res: err("NOT_FOUND", "Pertandingan tidak dijumpai.", 404) };
-  return { ec };
+  return { ec, session, eventId };
 }
 
 // POST — Pembantu AI for judging templates.
@@ -45,7 +46,7 @@ async function guard(params: Params["params"]) {
 export async function POST(req: NextRequest, { params }: Params) {
   const g = await guard(params);
   if ("res" in g) return g.res;
-  const { ec } = g;
+  const { ec, session, eventId } = g;
 
   if ((req.headers.get("content-type") ?? "").includes("application/json")) {
     const body = await req.json().catch(() => ({})) as { action?: string; draft?: unknown };
@@ -82,7 +83,10 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   const { parts, names, skipped } = await fileParts(files);
   try {
-    const draft = await draftTemplate({ prompt, parts, context, previous });
+    const draft = await draftTemplate({
+      prompt, parts, context, previous,
+      ai: { feature: "judging-template-helper", actor: organizerActor(session), eventId, eventCompetitionId: ec.id },
+    });
     return NextResponse.json({ draft, files: names, skipped });
   } catch (e) {
     const msg = e instanceof Error ? e.message : "";

@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiConfigured, geminiModel, type AiContext } from "@/lib/ai";
 import { ageFromBirthDate, eduLevelForAge, gradeForAge } from "@/lib/participantAge";
 
 // Bulk registration of foreign participants (Penyertaan Antarabangsa): rows
@@ -143,9 +143,9 @@ Return ONLY a JSON array, one object per participant, with these keys:
 Skip header rows, totals, teachers / coaches / managers, and anything that is not a participant. Never invent values.`;
 
 /** Gemini reads free-form text into participant values; null when unavailable or unreadable. */
-export async function aiCandidates(text: string): Promise<BulkCandidate[] | null> {
-  if (!process.env.GEMINI_API_KEY) return null;
-  const model = new GoogleGenerativeAI(process.env.GEMINI_API_KEY).getGenerativeModel({
+export async function aiCandidates(text: string, ai: AiContext): Promise<BulkCandidate[] | null> {
+  if (!geminiConfigured()) return null;
+  const model = geminiModel(ai, {
     model: "gemini-2.5-flash",
     generationConfig: { responseMimeType: "application/json", temperature: 0 },
     systemInstruction: AI_PROMPT,

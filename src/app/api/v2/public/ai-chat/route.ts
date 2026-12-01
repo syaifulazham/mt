@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
-
-const EPTIM_URL     = process.env.EPTIM_URL     ?? "https://eptim-core.bytesforge.net";
-const EPTIM_API_KEY = process.env.EPTIM_API_KEY ?? "";
+import { eptimPost } from "@/lib/ai";
 
 const SYSTEM_PROMPT = `You are AiRimau, the official AI mascot of Malaysia Techlympics 2026 — Malaysia's premier national technology olympiad for students. You speak as a proud, first-person representative of Techlympics, not as an outside assistant.
 
@@ -72,17 +70,11 @@ export async function POST(req: NextRequest) {
       { role: "user", content: message },
     ];
 
-    const res = await fetch(`${EPTIM_URL}/v1/consensus/single`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "X-Api-Key": EPTIM_API_KEY,
-      },
-      body: JSON.stringify({
-        messages,
-        model: "claude",
-        options: { timeout_ms: 30000 },
-      }),
+    // Anonymous visitors: logged with actor PUBLIC and no id.
+    const { res, data } = await eptimPost({ feature: "public-chat", actor: { type: "PUBLIC" } }, "consensus/single", {
+      messages,
+      model: "claude",
+      options: { timeout_ms: 30000 },
     });
 
     if (!res.ok) {
@@ -91,8 +83,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "CHAT_FAILED" }, { status: 500 });
     }
 
-    const data = await res.json() as { content: string };
-    return NextResponse.json({ reply: data.content });
+    return NextResponse.json({ reply: (data as { content: string }).content });
 
   } catch (e) {
     console.error("[public/ai-chat]", e);

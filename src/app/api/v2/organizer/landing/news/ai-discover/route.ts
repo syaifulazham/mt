@@ -1,20 +1,18 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOrganizerSession } from "@/lib/auth/session";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiConfigured, geminiModel, organizerActor } from "@/lib/ai";
 
 export async function POST(req: NextRequest) {
   const session = await getOrganizerSession();
   if (!session) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
 
-  const apiKey = process.env.GEMINI_API_KEY ?? process.env.GOOGLE_AI_API_KEY;
-  if (!apiKey) return NextResponse.json({ error: "AI not configured" }, { status: 503 });
+  if (!geminiConfigured()) return NextResponse.json({ error: "AI not configured" }, { status: 503 });
 
   const { query = "Malaysia Techlympics 2026" } = await req.json().catch(() => ({}));
 
   try {
-    const genAI = new GoogleGenerativeAI(apiKey);
     // Enable Google Search grounding for real-time results
-    const model = genAI.getGenerativeModel({
+    const model = geminiModel({ feature: "news-discover", actor: organizerActor(session) }, {
       model: "gemini-2.5-flash",
       // @ts-expect-error googleSearch tool valid but not yet typed in current SDK version
       tools: [{ googleSearch: {} }],

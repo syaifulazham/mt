@@ -2,11 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
 import { foldEmail } from "@/lib/email";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiModel } from "@/lib/ai";
 import { Gender, EduLevel, Ethnicity } from "@prisma/client";
 import { isRegistrationOpen, participantsClosedResponse } from "@/lib/registration";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
 /** Strip non-printable characters and normalise common Unicode lookalikes. */
 function sanitize(s: string): string {
@@ -45,7 +43,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
 
   // ── Ask Gemini to parse & clean the CSV ──────────────────────────────────
-  const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+  const model = geminiModel({ feature: "manager-bulk-participants", actor: { type: "MANAGER", id: manager.id, name: manager.name } }, { model: "gemini-2.5-flash" });
 
   const prompt = `You are a data cleaning assistant. Parse this CSV of competition participants and return a JSON array.
 

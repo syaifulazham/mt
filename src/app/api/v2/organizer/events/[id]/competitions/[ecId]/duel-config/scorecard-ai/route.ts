@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiConfigured, geminiModel, organizerActor } from "@/lib/ai";
 import { competitionTitle } from "@/lib/competition-split";
 import { parseScorecard } from "@/lib/duel-scorecard";
 import { DUEL_CONFIG_ROLES, duelErr, duelGuard } from "@/lib/duel-server";
@@ -28,7 +28,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   const { id, ecId } = await params;
   const g = await duelGuard(id, ecId, DUEL_CONFIG_ROLES);
   if ("res" in g) return g.res;
-  if (!process.env.GEMINI_API_KEY) return duelErr("AI_UNAVAILABLE", "Pembantu AI tidak dikonfigurasi (GEMINI_API_KEY).", 503);
+  if (!geminiConfigured()) return duelErr("AI_UNAVAILABLE", "Pembantu AI tidak dikonfigurasi (GEMINI_API_KEY).", 503);
   const form = await req.formData().catch(() => null);
   if (!form) return duelErr("INVALID", "Data tidak sah.");
   const prompt = String(form.get("prompt") ?? "").slice(0, 8000);
@@ -46,7 +46,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   ].filter(Boolean).join("\n\n");
   const { parts, skipped } = await fileParts(files);
   try {
-    const model = new GoogleGenerativeAI(process.env.GEMINI_API_KEY).getGenerativeModel({
+    const model = geminiModel({ feature: "duel-scorecard", actor: organizerActor(g.session), eventId: id, eventCompetitionId: g.ec.id }, {
       model: "gemini-2.5-flash", generationConfig: { responseMimeType: "application/json", temperature: 0.2 }, systemInstruction: SYSTEM,
     });
     const res = await model.generateContent([{ text: lead }, ...parts]);

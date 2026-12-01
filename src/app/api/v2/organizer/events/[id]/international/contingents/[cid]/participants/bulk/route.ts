@@ -1,3 +1,4 @@
+import { organizerActor } from "@/lib/ai";
 import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { loadForeignContingent, normalisePassport, parseForeignParticipant, requireInternationalAdmin } from "@/lib/international";
@@ -38,7 +39,7 @@ async function check(cid: string, list: BulkCandidate[]) {
 export async function POST(req: NextRequest, { params }: Params) {
   const guard = await requireInternationalAdmin();
   if ("error" in guard) return guard.error;
-  const { cid } = await params;
+  const { id: eventId, cid } = await params;
   const found = await loadForeignContingent(cid);
   if ("error" in found) return found.error;
 
@@ -67,7 +68,7 @@ export async function POST(req: NextRequest, { params }: Params) {
   } else {
     const text = (body.text ?? "").trim();
     if (!text) return NextResponse.json({ error: "EMPTY", message: "Tiada data untuk dibaca." }, { status: 400 });
-    const ai = await aiCandidates(text);
+    const ai = await aiCandidates(text, { feature: "international-bulk", actor: organizerActor(guard.session), eventId });
     if (!ai) return NextResponse.json({ error: "AI_FAILED", message: "Pembantu AI tidak dapat membaca data ini. Gunakan fail dengan lajur bertajuk (Nama, Pasport, Tarikh lahir, Jantina…)." }, { status: 422 });
     candidates = ai;
     usedAi = true;

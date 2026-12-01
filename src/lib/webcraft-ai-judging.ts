@@ -1,5 +1,5 @@
 import { randomBytes, randomInt } from "crypto";
-import { GoogleGenerativeAI, SchemaType, type ResponseSchema } from "@google/generative-ai";
+import { geminiConfigured, geminiModel, SchemaType, type ResponseSchema } from "@/lib/ai";
 import type { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { webcraftPublishedProjects, type WebcraftPublishedProject } from "@/lib/eptim-webcraft";
@@ -31,7 +31,7 @@ const MAX_ASSET = 25_000;
 const MAX_ASSETS = 4;
 
 export function aiConfigured() {
-  return !!process.env.GEMINI_API_KEY;
+  return geminiConfigured();
 }
 
 // ── Rubric ──────────────────────────────────────────────────────────────────
@@ -254,10 +254,10 @@ async function judgeRow(id: string) {
   const row = await db.webcraftAiJudgement.findUniqueOrThrow({
     where: { id },
     select: {
-      id: true, templateId: true, projectName: true, projectUrl: true,
+      id: true, templateId: true, projectName: true, projectUrl: true, eventCompetitionId: true,
       team: { select: { name: true } },
       eventCompetition: {
-        select: { competition: { select: { name: true, description: true } }, event: { select: { name: true } } },
+        select: { eventId: true, competition: { select: { name: true, description: true } }, event: { select: { name: true } } },
       },
     },
   });
@@ -283,6 +283,8 @@ async function judgeRow(id: string) {
       rubricDescription: tpl.description,
       criteria: tpl.criterions,
       source,
+      eventId: row.eventCompetition.eventId,
+      eventCompetitionId: row.eventCompetitionId,
     });
     const total = result.scores.reduce((s, c) => s + c.score, 0);
     const maxTotal = tpl.criterions.reduce((s, c) => s + (c.maxScore ?? 0), 0);
@@ -386,9 +388,14 @@ async function askGemini(input: {
   competition: string; competitionDescription: string | null; event: string; team: string;
   projectName: string; projectUrl: string; rubricName: string; rubricDescription: string | null;
   criteria: Criterion[]; source: Awaited<ReturnType<typeof fetchProjectSource>>;
+  eventId: string; eventCompetitionId: string;
 }): Promise<{ scores: AiScore[]; comment: string }> {
   if (!aiConfigured()) throw new Error("GEMINI_API_KEY tidak ditetapkan");
-  const model = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!).getGenerativeModel({
+  // Runs in the background queue worker, so the actor is SYSTEM.
+  const model = geminiModel({
+    feature: "webcraft-judging", actor: { type: "SYSTEM", name: "Webcraft AI queue" },
+    eventId: input.eventId, eventCompetitionId: input.eventCompetitionId,
+  }, {
     model: AI_MODEL,
     systemInstruction: SYSTEM_PROMPT,
     generationConfig: { responseMimeType: "application/json", responseSchema: RESPONSE_SCHEMA, temperature: 0.2 },

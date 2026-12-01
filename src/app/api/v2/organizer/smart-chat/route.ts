@@ -1,10 +1,9 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOrganizerSession } from "@/lib/auth/session";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { eptimPost, geminiModel, organizerActor, type AiContext } from "@/lib/ai";
 import { db } from "@/lib/db";
 import { Prisma } from "@prisma/client";
 
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
 // ── System prompt ──────────────────────────────────────────────────────────────
 
@@ -192,8 +191,8 @@ function buildKbDirectReply(articles: { title: string; path: string; content: st
 
 // ── AI callers ─────────────────────────────────────────────────────────────────
 
-async function callGemini(messages: Msg[], kbBlock: string) {
-  const model = genAI.getGenerativeModel({
+async function callGemini(messages: Msg[], kbBlock: string, ai: AiContext) {
+  const model = geminiModel(ai, {
     model: "gemini-2.5-flash",
     systemInstruction: SYSTEM_PROMPT,
     generationConfig: { responseMimeType: "application/json" },
@@ -210,7 +209,7 @@ async function callGemini(messages: Msg[], kbBlock: string) {
   return { content: result.response.text(), meta: null };
 }
 
-async function callEptim(messages: Msg[], kbBlock: string) {
+async function callEptim(messages: Msg[], kbBlock: string, ai: AiContext) {
   const lastWithKb: Msg[] = messages.map((m, i) =>
     i === messages.length - 1 && kbBlock
       ? { ...m, content: m.content + kbBlock }
@@ -232,14 +231,8 @@ async function callEptim(messages: Msg[], kbBlock: string) {
     ...lastWithKb,
   ];
 
-  const res = await fetch(`${process.env.EPTIM_URL}/v1/consensus`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", "X-Api-Key": process.env.EPTIM_API_KEY! },
-    body: JSON.stringify({ messages: primed }),
-  });
-
+  const { res, data } = await eptimPost(ai, "consensus", { messages: primed });
   if (!res.ok) throw new Error(`Eptim ${res.status}: ${await res.text()}`);
-  const data = await res.json();
 
   return {
     content: data.content as string,
@@ -641,9 +634,10 @@ export async function POST(req: NextRequest) {
     const kbBlock    = buildKbBlock(kbArticles);
     const kbSources  = kbArticles.map(a => ({ title: a.title, path: a.path }));
 
+    const aiCtx: AiContext = { feature: "smart-chat", actor: organizerActor(session) };
     const { content, meta } = provider === "eptim"
-      ? await callEptim(messages, kbBlock)
-      : await callGemini(messages, kbBlock);
+      ? await callEptim(messages, kbBlock, aiCtx)
+      : await callGemini(messages, kbBlock, aiCtx);
 
     let ai: AiResponse;
     try {

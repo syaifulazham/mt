@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOrganizerSession } from "@/lib/auth/session";
 import { baseName, documentToMarkdown, kindOf, slug } from "@/lib/kb-import";
+import { organizerActor } from "@/lib/ai";
 
 // Converts an uploaded document into a Markdown draft for the Knowledge Base.
 // Nothing is saved here: the organiser reviews the draft and saves it as a page.
@@ -29,7 +30,9 @@ export async function POST(req: NextRequest) {
     );
 
   try {
-    const { kind, content } = await documentToMarkdown(Buffer.from(await file.arrayBuffer()), file.name);
+    const { kind, content } = await documentToMarkdown(Buffer.from(await file.arrayBuffer()), file.name, {
+      feature: "kb-import", actor: organizerActor(session),
+    });
     if (!content.replace(/^#.*$/m, "").trim())
       return NextResponse.json({ error: "EMPTY", message: "Tiada teks dapat dibaca daripada fail ini." }, { status: 422 });
 

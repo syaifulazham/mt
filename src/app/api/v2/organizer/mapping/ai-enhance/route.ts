@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiModel, organizerActor } from "@/lib/ai";
 import { getOrganizerSession } from "@/lib/auth/session";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
 export async function POST(req: NextRequest) {
   const session = await getOrganizerSession();
@@ -40,7 +38,7 @@ Rules:
 {"desc_bm": "...", "desc_en": "..."}`;
 
   try {
-    const model = genAI.getGenerativeModel({
+    const model = geminiModel({ feature: "mapping-enhance", actor: organizerActor(session) }, {
       model: "gemini-2.5-flash",
       generationConfig: { responseMimeType: "application/json" },
     });

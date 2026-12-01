@@ -1,4 +1,4 @@
-import { GoogleGenerativeAI, type Part } from "@google/generative-ai";
+import { geminiConfigured, geminiModel, type AiContext, type Part } from "@/lib/ai";
 import { CriterionType, type Prisma } from "@prisma/client";
 
 // AI helper for judging templates (Penghakiman → template row → Pembantu AI):
@@ -108,10 +108,10 @@ export async function fileParts(files: File[]): Promise<{ parts: Part[]; names: 
 
 /** Gemini's draft for the request, documents and competition context (and, to refine, the previous draft). */
 export async function draftTemplate(input: {
-  prompt: string; parts: Part[]; context: string; previous?: TemplateDraft | null;
+  prompt: string; parts: Part[]; context: string; previous?: TemplateDraft | null; ai: AiContext;
 }): Promise<TemplateDraft> {
-  if (!process.env.GEMINI_API_KEY) throw new Error("AI_UNAVAILABLE");
-  const model = new GoogleGenerativeAI(process.env.GEMINI_API_KEY).getGenerativeModel({
+  if (!geminiConfigured()) throw new Error("AI_UNAVAILABLE");
+  const model = geminiModel(input.ai, {
     model: "gemini-2.5-flash",
     generationConfig: { responseMimeType: "application/json", temperature: 0.2 },
     systemInstruction: SYSTEM,

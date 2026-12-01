@@ -1,11 +1,9 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiModel, type AiContext } from "@/lib/ai";
 import * as XLSX from "xlsx";
 import mammoth from "mammoth";
 
 // Converts an uploaded document into Markdown for the Knowledge Base.
 // Used by /api/v2/organizer/knowledge-base/import.
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
 const PROMPT = `Convert this document into clean Markdown for a knowledge base that a chatbot
 answers from (Malaysia Techlympics: events, competitions, logistics such as accommodation,
@@ -77,8 +75,8 @@ function sheetToMarkdown(buf: Buffer, title: string) {
   return parts.join("\n\n");
 }
 
-async function geminiToMarkdown(input: { mime: string; data: Buffer } | { html: string }) {
-  const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+async function geminiToMarkdown(ai: AiContext, input: { mime: string; data: Buffer } | { html: string }) {
+  const model = geminiModel(ai, { model: "gemini-2.5-flash" });
   const content =
     "html" in input
       ? [PROMPT, `The document (converted from Word to HTML):\n\n${input.html}`]
@@ -87,7 +85,7 @@ async function geminiToMarkdown(input: { mime: string; data: Buffer } | { html: 
   return stripFences(res.response.text());
 }
 
-export async function documentToMarkdown(buf: Buffer, fileName: string): Promise<{ kind: Kind; content: string }> {
+export async function documentToMarkdown(buf: Buffer, fileName: string, ai: AiContext): Promise<{ kind: Kind; content: string }> {
   const type = kindOf(fileName);
   if (!type) throw new Error("UNSUPPORTED");
   const fallbackTitle = baseName(fileName);
@@ -101,9 +99,9 @@ export async function documentToMarkdown(buf: Buffer, fileName: string): Promise
     case "word": {
       const { value: html } = await mammoth.convertToHtml({ buffer: buf });
       if (!html.trim()) return { kind: "word", content: "" };
-      return { kind: "word", content: await geminiToMarkdown({ html }) };
+      return { kind: "word", content: await geminiToMarkdown(ai, { html }) };
     }
     default:
-      return { kind: type.kind, content: await geminiToMarkdown({ mime: type.mime!, data: buf }) };
+      return { kind: type.kind, content: await geminiToMarkdown(ai, { mime: type.mime!, data: buf }) };
   }
 }

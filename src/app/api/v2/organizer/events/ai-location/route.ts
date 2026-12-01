@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOrganizerSession } from "@/lib/auth/session";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
+import { geminiModel, organizerActor } from "@/lib/ai";
 
 export interface AiLocation {
   latitude: number;
@@ -21,7 +19,7 @@ export async function POST(req: NextRequest) {
   if (!venue && !address)
     return NextResponse.json({ error: "MISSING_HINT" }, { status: 400 });
 
-  const model = genAI.getGenerativeModel({
+  const model = geminiModel({ feature: "event-location", actor: organizerActor(session) }, {
     model: "gemini-2.5-flash",
     generationConfig: { responseMimeType: "application/json" },
   });

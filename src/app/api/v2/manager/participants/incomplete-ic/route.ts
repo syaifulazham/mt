@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiModel } from "@/lib/ai";
 
 // ── GET — list participants with fewer than 12 IC digit characters ─────────────
 // Catches: placeholder ICs ending in 00000, scientific notation from Excel
@@ -93,8 +93,7 @@ export async function POST(req: NextRequest) {
 
   const userPrompt = `Participant list:\n[\n${participantList}\n]\n\nSource text:\n${text.slice(0, 8000)}`;
 
-  const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
-  const model = genAI.getGenerativeModel({
+  const model = geminiModel({ feature: "manager-incomplete-ic", actor: { type: "MANAGER", id: manager.id, name: manager.name } }, {
     model: "gemini-2.5-flash",
     systemInstruction: SYSTEM_PROMPT,
   });

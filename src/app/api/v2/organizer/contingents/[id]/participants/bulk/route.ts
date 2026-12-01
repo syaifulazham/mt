@@ -2,10 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getOrganizerSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { foldEmail } from "@/lib/email";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiModel, organizerActor } from "@/lib/ai";
 import { Gender, EduLevel, Ethnicity } from "@prisma/client";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
 function sanitize(s: string): string {
   return s
@@ -38,7 +36,7 @@ export async function POST(
   const { csvText } = await req.json();
   if (!csvText) return NextResponse.json({ error: "NO_CSV" }, { status: 400 });
 
-  const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+  const model = geminiModel({ feature: "contingent-bulk-participants", actor: organizerActor(session) }, { model: "gemini-2.5-flash" });
 
   const prompt = `You are a data cleaning assistant. Parse this CSV of competition participants and return a JSON array.
 

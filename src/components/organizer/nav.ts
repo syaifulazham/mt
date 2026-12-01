@@ -30,6 +30,7 @@ import {
   Wand2,
   Share2,
   ClipboardCheck,
+  Sparkles,
   ClipboardList,
   FilePlus2,
   BarChart3,
@@ -163,6 +164,10 @@ export const ORGANIZER_NAV: NavItem[] = [
   {
     label: "Data Watch", href: "/organizer/data-watch", icon: ShieldAlert, roles: ["SUPER_ADMIN", "ADMIN"],
     description: "Monitor data-quality issues and application error logs.",
+  },
+  {
+    label: "AI Usage", href: "/organizer/ai-usage", icon: Sparkles, roles: ["SUPER_ADMIN", "ADMIN"],
+    description: "Calls, tokens and estimated cost of the AI helpers, by feature, user, event and day.",
   },
   {
     label: "Settings", href: "/organizer/settings", icon: Settings, roles: ["SUPER_ADMIN"],

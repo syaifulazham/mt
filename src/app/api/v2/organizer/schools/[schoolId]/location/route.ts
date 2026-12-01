@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOrganizerSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
+import { geminiModel, organizerActor } from "@/lib/ai";
 
 type Params = { params: Promise<{ schoolId: string }> };
 
@@ -37,7 +35,7 @@ export async function POST(req: NextRequest, { params }: Params) {
 
   if (!name) return NextResponse.json({ error: "MISSING_NAME" }, { status: 400 });
 
-  const model = genAI.getGenerativeModel({
+  const model = geminiModel({ feature: "school-location", actor: organizerActor(session) }, {
     model: "gemini-2.5-flash",
     generationConfig: { responseMimeType: "application/json" },
   });

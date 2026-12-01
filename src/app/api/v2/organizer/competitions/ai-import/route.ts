@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOrganizerSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { GoogleGenerativeAI } from "@google/generative-ai";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
+import { geminiModel, organizerActor } from "@/lib/ai";
 
 const SYSTEM_PROMPT = `You are a competition data parser. Extract competition records from free text or JSON input.
 
@@ -65,7 +63,7 @@ export async function POST(req: NextRequest) {
 
   const existingCodes = new Set(existingCompetitions.map(c => c.code.toUpperCase()));
 
-  const model = genAI.getGenerativeModel({
+  const model = geminiModel({ feature: "competition-import", actor: organizerActor(session) }, {
     model: "gemini-2.5-flash",
     systemInstruction: SYSTEM_PROMPT,
     generationConfig: { responseMimeType: "application/json" },

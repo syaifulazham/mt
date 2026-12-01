@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getParticipantSession } from "@/lib/auth/participant-session";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiModel } from "@/lib/ai";
 import { db } from "@/lib/db";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
 export async function POST(req: NextRequest) {
   const session = await getParticipantSession();
@@ -50,7 +48,7 @@ Use Bahasa Malaysia or English based on what the participant uses. Keep response
 Participant context:
 ${context}`;
 
-  const model = genAI.getGenerativeModel({
+  const model = geminiModel({ feature: "participant-chat", actor: { type: "PARTICIPANT", id: session.participantId, name: session.name } }, {
     model: "gemini-2.5-flash",
     systemInstruction: systemPrompt,
   });

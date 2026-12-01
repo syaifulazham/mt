@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db } from "@/lib/db";
 import { syncFromMaster, getAllClusters, schoolLevelToKey } from "@/lib/mapping-db";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiConfigured, geminiModel, organizerActor, type AiContext } from "@/lib/ai";
 import { getOrganizerSession } from "@/lib/auth/session";
 
 const LEVEL_KEYS = ["kids", "teens", "youth", "open", "kindergarten"] as const;
@@ -14,10 +14,10 @@ const LEVEL_DESC = {
 };
 
 async function aiMatchLevels(
-  targetGroups: { name: string; schoolLevel: string }[]
+  targetGroups: { name: string; schoolLevel: string }[],
+  ai: AiContext,
 ): Promise<Record<string, string>> {
-  const apiKey = process.env.GEMINI_API_KEY ?? process.env.GOOGLE_AI_API_KEY;
-  if (!apiKey) return {};
+  if (!geminiConfigured()) return {};
 
   // Deduplicate
   const unique = [...new Map(targetGroups.map(tg => [`${tg.name}|${tg.schoolLevel}`, tg])).values()];
@@ -37,8 +37,7 @@ Target groups:
 ${tgList}`;
 
   try {
-    const genAI = new GoogleGenerativeAI(apiKey);
-    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
+    const model = geminiModel(ai, { model: "gemini-2.5-flash" });
     const result = await model.generateContent(prompt);
     const text = result.response.text().trim();
     // Strip markdown code fences if present
@@ -95,7 +94,7 @@ export async function POST() {
       const key = schoolLevelToKey(tg.schoolLevel);
       return key === "open" && !tg.schoolLevel.toUpperCase().includes("OPEN") && !tg.schoolLevel.toUpperCase().includes("TERBUKA");
     });
-    const levelMap = ambiguous.length > 0 ? await aiMatchLevels(ambiguous) : {};
+    const levelMap = ambiguous.length > 0 ? await aiMatchLevels(ambiguous, { feature: "mapping-load-initial", actor: organizerActor(session) }) : {};
 
     syncFromMaster(
       themes.map((t) => ({

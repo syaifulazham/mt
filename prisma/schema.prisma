@@ -2447,6 +2447,41 @@ model VotingBallot {
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
+// AI USAGE — one row per LLM call, written by src/lib/ai (the only place the
+// Gemini SDK / EPTIM gateway may be called). No relations on purpose: actor,
+// event and competition ids are opaque so purges never touch usage history.
+// No prompt or response text is stored (bulk imports carry personal data).
+// ─────────────────────────────────────────────────────────────────────────────
+
+model AiUsageLog {
+  id                 String   @id @default(cuid())
+  feature            String // key from AI_FEATURES in src/lib/ai/features.ts
+  provider           String // GEMINI | EPTIM
+  model              String
+  actorType          String // ORGANIZER | MANAGER | PARTICIPANT | PUBLIC | SYSTEM
+  actorId            String?
+  actorName          String?
+  eventId            String?
+  eventCompetitionId String?
+  inputTokens        Int      @default(0)
+  outputTokens       Int      @default(0)
+  thinkingTokens     Int      @default(0)
+  cachedTokens       Int      @default(0)
+  searchQueries      Int      @default(0) // grounded Google Search calls
+  costUsd            Float    @default(0) // estimate, see src/lib/ai/pricing.ts
+  latencyMs          Int
+  success            Boolean
+  errorCode          String?
+  createdAt          DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([feature, createdAt])
+  @@index([eventId, createdAt])
+  @@index([actorType, actorId])
+  @@map("ai_usage_logs")
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 // SURVEYS — organizer-composed surveys and polls (src/lib/survey).
 // Organizer, manager, participant, state and event ids are opaque on purpose:
 // purging people or events must never cascade into collected answers.

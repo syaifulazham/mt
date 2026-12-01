@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiConfigured, geminiModel, organizerActor } from "@/lib/ai";
 import { getOrganizerSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { WRITE_ROLES, loadCsiCompetition, templatesWithFit } from "@/lib/csi-score-sync";
@@ -82,8 +82,7 @@ export async function POST(req: NextRequest, { params }: Params) {
     ? { kind: "match" as const, templateId: (candidates.find(t => assigned.has(t.id)) ?? candidates[0]).id, reason: "Templat pertama yang boleh menyimpan keputusan CSI." }
     : { kind: "draft" as const, draft: fallback, reason: "Templat lalai: satu skor bagi setiap kes dan jumlah masa." };
 
-  const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) return NextResponse.json({ ...deterministic(), ai: false, note: "AI tidak dikonfigurasi (GEMINI_API_KEY); cadangan dibuat tanpa AI." });
+  if (!geminiConfigured()) return NextResponse.json({ ...deterministic(), ai: false, note: "AI tidak dikonfigurasi (GEMINI_API_KEY); cadangan dibuat tanpa AI." });
 
   const csiInfo = {
     competition: { code: ctx.ec.competition.code, name: ctx.ec.competition.name },
@@ -116,7 +115,7 @@ Return ONLY JSON, one of:
 {"choice":"new","reason":"<one or two sentences in Bahasa Malaysia>","template":{"name":"...","code":"...","description":"...","criterions":[{"name":"...","type":"NUMBER"|"TIME","minScore":number|null,"maxScore":number|null,"maxTime":number|null}]}}`;
 
   try {
-    const model = new GoogleGenerativeAI(apiKey).getGenerativeModel({
+    const model = geminiModel({ feature: "csi-results-suggest", actor: organizerActor(session), eventId: id, eventCompetitionId: ecId }, {
       model: "gemini-2.5-flash",
       generationConfig: { responseMimeType: "application/json", temperature: 0.3 },
     });

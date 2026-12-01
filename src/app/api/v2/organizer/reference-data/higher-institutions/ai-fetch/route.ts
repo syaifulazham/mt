@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOrganizerSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiModel, organizerActor } from "@/lib/ai";
 import { logError } from "@/lib/appLogger";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
 export interface AiHEI {
   name: string;
@@ -32,7 +30,7 @@ export async function POST(req: NextRequest) {
     foreign:      body?.categories?.foreign      !== false,
   };
 
-  const aiModel = genAI.getGenerativeModel({
+  const aiModel = geminiModel({ feature: "hei-fetch", actor: organizerActor(session) }, {
     model: modelId,
     generationConfig: { responseMimeType: "application/json" },
   });

@@ -1,12 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOrganizerSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiModel, organizerActor } from "@/lib/ai";
 import { CriterionType } from "@prisma/client";
 
 const WRITE_ROLES = ["SUPER_ADMIN", "ADMIN"];
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
-
 const SYSTEM_PROMPT = `You are an expert judging criteria designer for academic and STEM competitions.
 Given a competition description, generate a professional judging template with appropriate criteria.
 
@@ -51,7 +49,7 @@ export async function POST(req: NextRequest) {
   if (!prompt?.trim())
     return NextResponse.json({ error: "MISSING_PROMPT" }, { status: 400 });
 
-  const model = genAI.getGenerativeModel({
+  const model = geminiModel({ feature: "judging-template-generate", actor: organizerActor(session) }, {
     model: "gemini-2.5-flash",
     generationConfig: { responseMimeType: "application/json" },
     systemInstruction: SYSTEM_PROMPT,

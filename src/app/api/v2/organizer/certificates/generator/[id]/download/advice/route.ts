@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiConfigured, geminiModel, organizerActor } from "@/lib/ai";
 import { getOrganizerSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
 import { CHUNKS, FORMATS, SORTS, loadKeyed, parseDownloadParams, planOf, type CertSort, type ChunkBy, type ZipFormat } from "@/lib/certificates/bulk-download";
@@ -78,7 +78,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!plan.total) return NextResponse.json({ error: "Tiada sijil untuk dimuat turun." }, { status: 404 });
 
   const fallback = rules(stats, purpose);
-  if (!process.env.GEMINI_API_KEY) return NextResponse.json({ advice: fallback, stats });
+  if (!geminiConfigured()) return NextResponse.json({ advice: fallback, stats });
   try {
     const top = (list: { label: string; certs: number }[], n = 8) =>
       [...list].sort((a, b) => b.certs - a.certs).slice(0, n).map(c => `${c.label}: ${c.certs}`).join("; ");
@@ -93,7 +93,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       `Target groups: ${byGroup.length} — ${top(byGroup)}.`,
       `Active filters: ${[filters.q && `search "${filters.q}"`, filters.states.length && `${filters.states.length} state(s)`, filters.targetGroups.length && `${filters.targetGroups.length} target group(s)`, filters.competitions.length && `${filters.competitions.length} competition(s)`].filter(Boolean).join(", ") || "none"}.`,
     ].join("\n");
-    const model = new GoogleGenerativeAI(process.env.GEMINI_API_KEY).getGenerativeModel({
+    const model = geminiModel({ feature: "certificate-download-advice", actor: organizerActor(session) }, {
       model: "gemini-2.5-flash", generationConfig: { responseMimeType: "application/json", temperature: 0.2 }, systemInstruction: SYSTEM,
     });
     const res = await model.generateContent(prompt);

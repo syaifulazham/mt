@@ -1,10 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOrganizerSession } from "@/lib/auth/session";
 import { db } from "@/lib/db";
-import { GoogleGenerativeAI } from "@google/generative-ai";
+import { geminiModel, organizerActor, type AiContext } from "@/lib/ai";
 import { stopRequested } from "../processing-state";
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
 
 const BORNEO_STATES = new Set(["Sabah", "Sarawak", "Labuan"]);
 
@@ -28,11 +26,12 @@ function haversineKm(lat1: number, lon1: number, lat2: number, lon2: number): nu
 // Saves results directly to the schools table and returns them keyed by schoolId.
 async function geocodeMissingSchools(
   schools: { schoolId: string; schoolName: string; districtName: string; stateName: string }[],
+  ai: AiContext,
 ): Promise<Map<string, { lat: number; lng: number }>> {
   const result = new Map<string, { lat: number; lng: number }>();
   if (schools.length === 0) return result;
 
-  const model = genAI.getGenerativeModel({
+  const model = geminiModel(ai, {
     model: "gemini-2.5-flash",
     generationConfig: { responseMimeType: "application/json" },
   });
@@ -91,6 +90,7 @@ type School = {
 };
 
 async function runDistanceProcessing(
+  ai: AiContext,
   eventId: string,
   schools: School[],
   eventLat: number,
@@ -102,7 +102,7 @@ async function runDistanceProcessing(
   // Phase 1: batch-geocode all schools that still have no coordinates
   const missing = schools.filter((s) => s.schoolLat == null || s.schoolLng == null);
   if (missing.length > 0) {
-    const geocoded = await geocodeMissingSchools(missing);
+    const geocoded = await geocodeMissingSchools(missing, ai);
     for (const school of missing) {
       const coords = geocoded.get(school.schoolId);
       if (coords) {
@@ -239,7 +239,7 @@ export async function POST(
 
   stopRequested.delete(eventId);
 
-  void runDistanceProcessing(eventId, toProcess, event.latitude, event.longitude, eventStateName);
+  void runDistanceProcessing({ feature: "attendance-distance-table", actor: organizerActor(session), eventId }, eventId, toProcess, event.latitude, event.longitude, eventStateName);
 
   return NextResponse.json({ started: true, processing: toProcess.length, skipped: allSchools.size - toProcess.length });
 }
