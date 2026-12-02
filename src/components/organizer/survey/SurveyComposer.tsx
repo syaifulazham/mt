@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SurveyForm } from "@/components/survey/SurveyForm";
 import {
-  isOptionType, MAX_QUESTIONS, publishProblems, QUESTION_TYPE_LABEL, QUESTION_TYPES,
+  isNumberType, isOptionType, MAX_QUESTIONS, TEXT_MAX, publishProblems, QUESTION_TYPE_LABEL, QUESTION_TYPES,
   type OptionDef, type QuestionDef, type QuestionType, type SurveyInput, type SurveyStatus,
 } from "@/lib/survey/shared";
 import { SurveyAiDialog } from "./SurveyAiDialog";
@@ -337,7 +337,10 @@ function QuestionEditor({ q, index, count, locked, onChange, onMove, onRemove, o
           <Field label="Maximum selections (optional)"><NumInput label="Maximum selections" value={q.maxSelect} disabled={locked} onChange={(v) => onChange({ maxSelect: v })} /></Field>
         </div>
       )}
-      {!choice && (
+      {q.type === "TEXT" && (
+        <p className="text-xs text-zinc-500">Respondents type their own answer, up to {TEXT_MAX.toLocaleString()} characters. Feedback lists the latest answers; all of them are in Individual responses and the CSV.</p>
+      )}
+      {isNumberType(q.type) && (
         <div key={q.type} className="grid gap-3 sm:grid-cols-3">
           <Field label={q.type === "SLIDER" ? "Minimum" : "Minimum (optional)"}><NumInput label="Minimum" value={q.minValue} disabled={locked} onChange={(v) => onChange({ minValue: v })} /></Field>
           <Field label={q.type === "SLIDER" ? "Maximum" : "Maximum (optional)"}><NumInput label="Maximum" value={q.maxValue} disabled={locked} onChange={(v) => onChange({ maxValue: v })} /></Field>

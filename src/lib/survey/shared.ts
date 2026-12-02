@@ -1,7 +1,7 @@
 // Survey definitions and validation shared by the server and the browser.
 // No database imports here.
 
-export const QUESTION_TYPES = ["BINARY", "SINGLE", "MULTIPLE", "NUMBER", "SLIDER"] as const;
+export const QUESTION_TYPES = ["BINARY", "SINGLE", "DROPDOWN", "MULTIPLE", "NUMBER", "SLIDER", "TEXT"] as const;
 export type QuestionType = (typeof QUESTION_TYPES)[number];
 export type SurveyType = "SURVEY" | "POLL";
 export type SurveyStatus = "DRAFT" | "PUBLISHED" | "CLOSED";
@@ -11,15 +11,22 @@ export type SurveyChannel = "EMAIL" | "MANAGER_PORTAL" | "PARTICIPANT_PORTAL";
 export const QUESTION_TYPE_LABEL: Record<QuestionType, string> = {
   BINARY:   "Binary (two options)",
   SINGLE:   "Single selection",
+  DROPDOWN: "Dropdown",
   MULTIPLE: "Multiple selections",
   NUMBER:   "Number",
   SLIDER:   "Sliding number",
+  TEXT:     "Free text",
 };
+
+/** Longest free-text answer accepted. */
+export const TEXT_MAX = 2000;
 export const CHANNEL_LABEL: Record<SurveyChannel, string> = {
   EMAIL: "Email", MANAGER_PORTAL: "Manager portal", PARTICIPANT_PORTAL: "Participant portal",
 };
 
-export const isOptionType = (t: string) => t === "BINARY" || t === "SINGLE" || t === "MULTIPLE";
+/** Types answered by picking options (DROPDOWN is a single selection shown as a list). */
+export const isOptionType = (t: string) => t === "BINARY" || t === "SINGLE" || t === "DROPDOWN" || t === "MULTIPLE";
+export const isNumberType = (t: string) => t === "NUMBER" || t === "SLIDER";
 
 export type OptionDef = { id: string; label: string; weight: number | null };
 export type QuestionDef = {
@@ -108,9 +115,9 @@ export function parseSurveyInput(body: unknown): { data: SurveyInput } | { error
       weighted,
       minSelect: type === "MULTIPLE" ? int(q.minSelect) : null,
       maxSelect: type === "MULTIPLE" ? int(q.maxSelect) : null,
-      minValue: choice ? null : num(q.minValue),
-      maxValue: choice ? null : num(q.maxValue),
-      step: choice ? null : num(q.step),
+      minValue: isNumberType(type) ? num(q.minValue) : null,
+      maxValue: isNumberType(type) ? num(q.maxValue) : null,
+      step: isNumberType(type) ? num(q.step) : null,
       minLabel: type === "SLIDER" ? strOrNull(q.minLabel, 100) : null,
       maxLabel: type === "SLIDER" ? strOrNull(q.maxLabel, 100) : null,
       options,
@@ -159,7 +166,7 @@ export function publishProblems(s: SurveyInput): string[] {
       }
     } else if (q.type === "NUMBER") {
       if (q.minValue !== null && q.maxValue !== null && q.minValue > q.maxValue) out.push(`${at}: minimum is above maximum.`);
-    } else {
+    } else if (q.type === "SLIDER") {
       if (q.minValue === null || q.maxValue === null || q.minValue >= q.maxValue)
         out.push(`${at}: the slider needs a minimum below its maximum.`);
       else if (q.step === null || q.step <= 0 || q.step > q.maxValue - q.minValue)
@@ -193,10 +200,11 @@ export function structuralChange(before: SurveyInput, after: SurveyInput): strin
 // ── Answers ──────────────────────────────────────────────────────────────────
 
 /** questionId → option ids (option types) or a number. */
-export type AnswerMap = Record<string, string[] | number>;
-export type CleanAnswer = { questionId: string; number: number | null; optionIds: string[] };
+/** questionId → option ids (option types), a number, or text (TEXT). */
+export type AnswerMap = Record<string, string[] | number | string>;
+export type CleanAnswer = { questionId: string; number: number | null; text: string | null; optionIds: string[] };
 export type AnswerErrorCode =
-  | "REQUIRED" | "ONE_OPTION" | "MIN_SELECT" | "MAX_SELECT" | "NOT_NUMBER" | "WHOLE" | "RANGE" | "STEP" | "STALE";
+  | "REQUIRED" | "ONE_OPTION" | "MIN_SELECT" | "MAX_SELECT" | "NOT_NUMBER" | "WHOLE" | "RANGE" | "STEP" | "TOO_LONG" | "STALE";
 export type AnswerError = { questionId: string | null; code: AnswerErrorCode; n?: number };
 
 /** Validate a submission against the definition. Unanswered optional questions are left out. */
@@ -210,7 +218,7 @@ export function validateAnswers(questions: QuestionDef[], input: unknown): { ans
   for (const q of questions) {
     const fail = (code: AnswerErrorCode, n?: number) => { errors.push({ questionId: q.id, code, n }); };
     const v = Object.hasOwn(map, q.id) ? map[q.id] : undefined;
-    const empty = v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
+    const empty = v === undefined || v === null || (typeof v === "string" && !v.trim()) || (Array.isArray(v) && v.length === 0);
     if (empty) { if (q.required) fail("REQUIRED"); continue; }
 
     if (isOptionType(q.type)) {
@@ -220,7 +228,15 @@ export function validateAnswers(questions: QuestionDef[], input: unknown): { ans
       if (q.type !== "MULTIPLE" && chosen.length !== 1) { fail("ONE_OPTION"); continue; }
       if (q.type === "MULTIPLE" && q.minSelect && chosen.length < q.minSelect) { fail("MIN_SELECT", q.minSelect); continue; }
       if (q.type === "MULTIPLE" && q.maxSelect && chosen.length > q.maxSelect) { fail("MAX_SELECT", q.maxSelect); continue; }
-      answers.push({ questionId: q.id, number: null, optionIds: chosen as string[] });
+      answers.push({ questionId: q.id, number: null, text: null, optionIds: chosen as string[] });
+      continue;
+    }
+
+    if (q.type === "TEXT") {
+      if (typeof v !== "string") { fail("STALE"); continue; }
+      const text = v.trim().replace(/\r\n?/g, "\n");
+      if (text.length > TEXT_MAX) { fail("TOO_LONG", TEXT_MAX); continue; }
+      answers.push({ questionId: q.id, number: null, text, optionIds: [] });
       continue;
     }
 
@@ -231,7 +247,7 @@ export function validateAnswers(questions: QuestionDef[], input: unknown): { ans
       const k = (v - q.minValue) / q.step;
       if (Math.abs(k - Math.round(k)) > 1e-6) { fail("STEP"); continue; }
     }
-    answers.push({ questionId: q.id, number: v, optionIds: [] });
+    answers.push({ questionId: q.id, number: v, text: null, optionIds: [] });
   }
   return { answers, errors };
 }
@@ -247,7 +263,7 @@ export const SURVEY_TEXT = {
     none: "Tiada kaji selidik buat masa ini.", answer: "Jawab", view: "Lihat", closes: "Tutup", questions: "soalan", back: "Kembali",
     anonymous: "Jawapan anda tanpa nama. Penganjur tidak dapat melihat siapa yang memberi setiap jawapan.",
     named: "Jawapan anda direkodkan bersama nama anda dan boleh dilihat oleh penganjur.",
-    required: "wajib", choose: "Pilih satu", chooseMany: "Boleh pilih lebih daripada satu",
+    required: "wajib", choose: "Pilih satu", pick: "— Pilih —", chars: "aksara", chooseMany: "Boleh pilih lebih daripada satu",
     submit: "Hantar jawapan", submitting: "Menghantar…",
     confirm: "Anda hanya boleh menjawab sekali. Jawapan tidak boleh diubah selepas dihantar.",
     thanks: "Terima kasih", thanksText: "Jawapan anda telah direkodkan.", already: "Anda telah menjawab kaji selidik ini.",
@@ -258,7 +274,7 @@ export const SURVEY_TEXT = {
     err: {
       REQUIRED: "Soalan ini wajib dijawab.", ONE_OPTION: "Pilih satu jawapan.", MIN_SELECT: "Pilih sekurang-kurangnya {n}.",
       MAX_SELECT: "Pilih tidak lebih daripada {n}.", NOT_NUMBER: "Masukkan nombor.", WHOLE: "Masukkan nombor bulat.",
-      RANGE: "Nombor di luar julat yang dibenarkan.", STEP: "Nilai tidak sah.",
+      RANGE: "Nombor di luar julat yang dibenarkan.", STEP: "Nilai tidak sah.", TOO_LONG: "Jawapan melebihi {n} aksara.",
       STALE: "Kaji selidik ini telah dikemas kini. Muat semula halaman dan jawab semula.",
     },
   },
@@ -268,7 +284,7 @@ export const SURVEY_TEXT = {
     none: "There are no surveys right now.", answer: "Answer", view: "View", closes: "Closes", questions: "questions", back: "Back",
     anonymous: "Your answers are anonymous. The organizer cannot see who gave which answer.",
     named: "Your answers are recorded with your name and can be seen by the organizer.",
-    required: "required", choose: "Choose one", chooseMany: "Choose any that apply",
+    required: "required", choose: "Choose one", pick: "— Choose —", chars: "characters", chooseMany: "Choose any that apply",
     submit: "Submit answers", submitting: "Submitting…",
     confirm: "You can answer once. Answers cannot be changed after you submit.",
     thanks: "Thank you", thanksText: "Your answers have been recorded.", already: "You have already answered this survey.",
@@ -279,7 +295,7 @@ export const SURVEY_TEXT = {
     err: {
       REQUIRED: "This question is required.", ONE_OPTION: "Choose one answer.", MIN_SELECT: "Choose at least {n}.",
       MAX_SELECT: "Choose no more than {n}.", NOT_NUMBER: "Enter a number.", WHOLE: "Enter a whole number.",
-      RANGE: "The number is outside the allowed range.", STEP: "Invalid value.",
+      RANGE: "The number is outside the allowed range.", STEP: "Invalid value.", TOO_LONG: "The answer is longer than {n} characters.",
       STALE: "This survey has been updated. Reload the page and answer again.",
     },
   },
@@ -289,7 +305,7 @@ export const SURVEY_TEXT = {
 export type PublicQuestion = Omit<QuestionDef, "weighted" | "options"> & { options: { id: string; label: string }[] };
 export type PollTotals = {
   responses: number;
-  questions: Record<string, { options?: Record<string, number>; answered: number; avg?: number | null }>;
+  questions: Record<string, { options?: Record<string, number>; answered: number; avg?: number | null }>; // TEXT: answered only, never the texts
 };
 export type RespondentView = {
   id: string;

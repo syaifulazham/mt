@@ -139,6 +139,18 @@ function QuestionResult({ q, index, s }: { q: QuestionDef; index: number; s: Que
           </div>
         </>
       )}
+      {q.type === "TEXT" && s.texts.length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-zinc-500">
+            Latest {s.texts.length === s.answered ? "" : `${s.texts.length} of ${n(s.answered)} `}answers{s.texts.length < s.answered && " (all are in Individual responses and the CSV)"}
+          </p>
+          <ul className="space-y-2">
+            {s.texts.map((t, i) => (
+              <li key={i} className="whitespace-pre-line break-words rounded-md bg-zinc-50 px-3 py-2 text-sm text-zinc-800">{t}</li>
+            ))}
+          </ul>
+        </div>
+      )}
       {s.answered === 0 && <p className="text-sm text-zinc-400">No answers yet.</p>}
     </section>
   );
@@ -167,6 +179,7 @@ function Responses({ base, query, questions, anonymous }: { base: string; query:
   const answerText = (def: QuestionDef, r: ResponseRow) => {
     const a = r.answers[def.id];
     if (!a) return "—";
+    if (def.type === "TEXT") return a.text ?? "—";
     return isOptionType(def.type) ? def.options.filter((o) => a.optionIds.includes(o.id)).map((o) => o.label).join(", ") : a.number === null ? "—" : d(a.number);
   };
   const pages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
@@ -198,7 +211,7 @@ function Responses({ base, query, questions, anonymous }: { base: string; query:
             {open === r.id && (
               <dl className="space-y-2 bg-zinc-50 px-5 py-3 text-sm">
                 {questions.map((def, j) => (
-                  <div key={def.id}><dt className="text-xs text-zinc-500">{j + 1}. {def.text}</dt><dd className="text-zinc-900">{answerText(def, r)}</dd></div>
+                  <div key={def.id}><dt className="text-xs text-zinc-500">{j + 1}. {def.text}</dt><dd className="whitespace-pre-line break-words text-zinc-900">{answerText(def, r)}</dd></div>
                 ))}
               </dl>
             )}

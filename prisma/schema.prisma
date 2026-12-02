@@ -2610,6 +2610,7 @@ model SurveyAnswer {
   responseId String
   questionId String
   number     Float? // NUMBER / SLIDER
+  text       String? // TEXT (free text)
 
   response SurveyResponse       @relation(fields: [responseId], references: [id], onDelete: Cascade)
   question SurveyQuestion       @relation(fields: [questionId], references: [id], onDelete: NoAction)

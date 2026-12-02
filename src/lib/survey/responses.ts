@@ -24,12 +24,12 @@ export const responseWhere = (surveyId: string, f: ResponseFilter, q = ""): Pris
 const responseSelect = {
   id: true, respondentType: true, channel: true, submittedAt: true,
   recipient: { select: { name: true, recipientType: true, recipientId: true } },
-  answers: { select: { questionId: true, number: true, options: { select: { optionId: true } } } },
+  answers: { select: { questionId: true, number: true, text: true, options: { select: { optionId: true } } } },
 } satisfies Prisma.SurveyResponseSelect;
 
 export type ResponseRow = {
   id: string; name: string | null; contingent: string | null; respondentType: string; channel: string; submittedAt: string;
-  answers: Record<string, { number: number | null; optionIds: string[] }>;
+  answers: Record<string, { number: number | null; text: string | null; optionIds: string[] }>;
 };
 
 /** One page of responses, newest first (by id for anonymous ones, whose day-precision dates say nothing). */
@@ -52,6 +52,6 @@ export async function responsePage(where: Prisma.SurveyResponseWhereInput, anony
   return rows.map((r) => ({
     id: r.id, name: r.recipient?.name ?? null, contingent: r.recipient ? cont.get(r.recipient.recipientId) ?? null : null,
     respondentType: r.respondentType, channel: r.channel, submittedAt: r.submittedAt.toISOString(),
-    answers: Object.fromEntries(r.answers.map((a) => [a.questionId, { number: a.number, optionIds: a.options.map((o) => o.optionId) }])),
+    answers: Object.fromEntries(r.answers.map((a) => [a.questionId, { number: a.number, text: a.text, optionIds: a.options.map((o) => o.optionId) }])),
   }));
 }

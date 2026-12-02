@@ -152,7 +152,7 @@ async function submit(surveyId: string, who: Respondent, channel: SurveyChannel,
         submittedAt: s.anonymous ? new Date(Math.floor(now.getTime() / 86_400_000) * 86_400_000) : now,
       },
     });
-    await tx.surveyAnswer.createMany({ data: answers.map((a) => ({ responseId: id, questionId: a.questionId, number: a.number })) });
+    await tx.surveyAnswer.createMany({ data: answers.map((a) => ({ responseId: id, questionId: a.questionId, number: a.number, text: a.text })) });
     await tx.surveyAnswerOption.createMany({
       data: answers.flatMap((a) => a.optionIds.map((optionId) => ({ responseId: id, questionId: a.questionId, optionId }))),
     });

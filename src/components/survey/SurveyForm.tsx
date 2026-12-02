@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { CheckCircle2, EyeOff, Info, Loader2, Lock } from "lucide-react";
 import {
-  SURVEY_TEXT, validateAnswers,
+  SURVEY_TEXT, TEXT_MAX, validateAnswers,
   type AnswerError, type AnswerMap, type PollTotals, type PublicQuestion, type RespondentView, type SurveyLang,
 } from "@/lib/survey/shared";
 
@@ -21,11 +21,11 @@ export function SurveyForm({ survey: initial, endpoint, lang, preview = false }:
   const [failure, setFailure] = useState("");
   const [justSent, setJustSent] = useState(false);
 
-  const set = (id: string, v: string[] | number | undefined) => {
+  const set = (id: string, v: string[] | number | string | undefined) => {
     setErrors((es) => es.filter((e) => e.questionId !== id));
     setAnswers((a) => {
       const next = { ...a };
-      if (v === undefined || (Array.isArray(v) && v.length === 0)) delete next[id];
+      if (v === undefined || (Array.isArray(v) && v.length === 0) || v === "") delete next[id];
       else next[id] = v;
       return next;
     });
@@ -120,10 +120,39 @@ export function SurveyForm({ survey: initial, endpoint, lang, preview = false }:
 }
 
 function Field({ q, value, onChange, lang }: {
-  q: PublicQuestion; value: string[] | number | undefined; onChange: (v: string[] | number | undefined) => void; lang: SurveyLang;
+  q: PublicQuestion; value: string[] | number | string | undefined; onChange: (v: string[] | number | string | undefined) => void; lang: SurveyLang;
 }) {
   const t = SURVEY_TEXT[lang];
   const [text, setText] = useState("");
+
+  if (q.type === "DROPDOWN") {
+    const chosen = Array.isArray(value) ? value[0] ?? "" : "";
+    return (
+      <select
+        value={chosen} aria-label={q.text}
+        onChange={(e) => onChange(e.target.value ? [e.target.value] : undefined)}
+        className="w-full max-w-md rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-violet-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+      >
+        {/* An unanswered optional dropdown can be set back to nothing. */}
+        <option value="" disabled={q.required && !!chosen}>{t.pick}</option>
+        {q.options.map((o) => <option key={o.id} value={o.id}>{o.label}</option>)}
+      </select>
+    );
+  }
+
+  if (q.type === "TEXT") {
+    const v = typeof value === "string" ? value : "";
+    return (
+      <div>
+        <textarea
+          value={v} rows={4} maxLength={TEXT_MAX} aria-label={q.text}
+          onChange={(e) => onChange(e.target.value)}
+          className="w-full rounded-lg border border-zinc-300 bg-white px-3 py-2 text-sm text-zinc-900 focus:outline-none focus:ring-2 focus:ring-violet-400 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-100"
+        />
+        <p className="mt-1 text-right text-xs tabular-nums text-zinc-400">{v.length} / {TEXT_MAX} {t.chars}</p>
+      </div>
+    );
+  }
 
   if (q.type === "BINARY" || q.type === "SINGLE" || q.type === "MULTIPLE") {
     const multi = q.type === "MULTIPLE";
@@ -247,7 +276,9 @@ function Totals({ questions, totals, lang }: { questions: PublicQuestion[]; tota
                     </div>
                   );
                 })
-              : <p className="text-xs text-zinc-600 dark:text-zinc-400">{t.average}: <b className="tabular-nums">{r.avg == null ? "–" : r.avg.toFixed(2)}</b></p>}
+              : r.avg === undefined
+                ? <p className="text-xs text-zinc-600 dark:text-zinc-400">{r.answered} {t.responses}</p>
+                : <p className="text-xs text-zinc-600 dark:text-zinc-400">{t.average}: <b className="tabular-nums">{r.avg == null ? "–" : r.avg.toFixed(2)}</b></p>}
           </div>
         );
       })}

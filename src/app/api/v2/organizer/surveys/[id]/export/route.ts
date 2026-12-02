@@ -43,6 +43,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           s.anonymous ? r.submittedAt.slice(0, 10) : when.slice(0, 16).replace("T", " "),
           ...questions.flatMap((q) => {
             const a = r.answers[q.id];
+            if (q.type === "TEXT") return [a?.text ?? null];
             if (!isOptionType(q.type)) return [a?.number ?? null];
             const chosen = q.options.filter((o) => a?.optionIds.includes(o.id));
             return [

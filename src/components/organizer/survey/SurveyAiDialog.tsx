@@ -20,6 +20,7 @@ function detail(q: QuestionDef): string {
     const limits = [q.minSelect !== null && `min ${q.minSelect}`, q.maxSelect !== null && `max ${q.maxSelect}`].filter(Boolean).join(", ");
     return q.options.map((o) => (q.weighted ? `${o.label} (${o.weight})` : o.label)).join(" · ") + (limits ? ` — ${limits}` : "");
   }
+  if (q.type === "TEXT") return "Free text";
   if (q.type === "SLIDER")
     return `${q.minValue}${q.minLabel ? ` (${q.minLabel})` : ""} – ${q.maxValue}${q.maxLabel ? ` (${q.maxLabel})` : ""}, step ${q.step}`;
   return [q.minValue !== null && `min ${q.minValue}`, q.maxValue !== null && `max ${q.maxValue}`, q.step === 1 && "whole numbers"].filter(Boolean).join(", ") || "Any number";

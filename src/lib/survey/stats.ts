@@ -1,6 +1,6 @@
 import { Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
-import { isOptionType, type PollTotals, type QuestionDef, type RecipientType, type SurveyChannel } from "./shared";
+import { isNumberType, isOptionType, type PollTotals, type QuestionDef, type RecipientType, type SurveyChannel } from "./shared";
 
 export type ResponseFilter = { respondentType?: RecipientType | null; channel?: SurveyChannel | null };
 
@@ -24,6 +24,17 @@ const numberStats = (surveyId: string, f?: ResponseFilter) => db.$queryRaw<NumRo
          min(a.number)::float8 AS min, max(a.number)::float8 AS max
   FROM survey_answers a JOIN survey_responses r ON r.id = a."responseId"
   WHERE ${filterSql(surveyId, f)} AND a.number IS NOT NULL GROUP BY 1`;
+
+const LATEST_TEXTS = 10;
+
+/** The latest free-text answers of each TEXT question (the rest are in Individual responses and the CSV). */
+const latestTexts = (surveyId: string, f?: ResponseFilter) => db.$queryRaw<{ questionId: string; text: string }[]>`
+  SELECT "questionId", text FROM (
+    SELECT a."questionId", a.text,
+           row_number() OVER (PARTITION BY a."questionId" ORDER BY r."submittedAt" DESC, r.id) AS k
+    FROM survey_answers a JOIN survey_responses r ON r.id = a."responseId"
+    WHERE ${filterSql(surveyId, f)} AND a.text IS NOT NULL) t
+  WHERE k <= ${LATEST_TEXTS}::int ORDER BY "questionId", k`;
 
 const BUCKETS = 10;
 
@@ -49,11 +60,15 @@ export type QuestionStats = {
   weightedAvg: number | null;
   maxWeight: number | null;
   number: { avg: number; median: number; min: number; max: number; buckets: { from: number; to: number; count: number }[] } | null;
+  /** TEXT: the latest answers, newest first. */
+  texts: string[];
 };
 
 export async function questionStats(surveyId: string, questions: QuestionDef[], f?: ResponseFilter): Promise<QuestionStats[]> {
-  const [opts, answered, nums, hist] = await Promise.all([
+  const hasText = questions.some((q) => q.type === "TEXT");
+  const [opts, answered, nums, hist, texts] = await Promise.all([
     optionCounts(surveyId, f), answeredCounts(surveyId, f), numberStats(surveyId, f), histogram(surveyId, f),
+    hasText ? latestTexts(surveyId, f) : Promise.resolve([]),
   ]);
   const optN = new Map(opts.map((o) => [o.optionId, o.n]));
   const ansN = new Map(answered.map((a) => [a.questionId, a.n]));
@@ -76,7 +91,8 @@ export async function questionStats(surveyId: string, questions: QuestionDef[], 
         : q.type === "MULTIPLE"
           ? weights.filter((w) => w > 0).sort((a, b) => b - a).slice(0, q.maxSelect ?? weights.length).reduce((a, b) => a + b, 0)
           : Math.max(...weights),
-      number: !isOptionType(q.type) && num
+      texts: texts.filter((t) => t.questionId === q.id).map((t) => t.text),
+      number: isNumberType(q.type) && num
         ? {
             avg: num.avg, median: num.median, min: num.min, max: num.max,
             buckets: Array.from({ length: width ? BUCKETS : 1 }, (_, i) => ({
@@ -103,7 +119,7 @@ export async function pollTotals(surveyId: string): Promise<PollTotals> {
       answered: answered.find((a) => a.questionId === q.id)?.n ?? 0,
       ...(isOptionType(q.type)
         ? { options: Object.fromEntries(q.options.map((o) => [o.id, optN.get(o.id) ?? 0])) }
-        : { avg: nums.find((n) => n.questionId === q.id)?.avg ?? null }),
+        : isNumberType(q.type) ? { avg: nums.find((n) => n.questionId === q.id)?.avg ?? null } : {}),
     }])),
   };
 }
