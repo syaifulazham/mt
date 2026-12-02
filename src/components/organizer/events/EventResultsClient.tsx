@@ -222,9 +222,10 @@ function CompetitionTabs({ competitions, activeId, onSelect }: {
   }
 
   return (
-    <div className="flex gap-3 flex-wrap items-start">
+    <div className="flex gap-3 flex-wrap items-start min-w-0">
       {groups.map((g) => (
-        <div key={g.id ?? "__none"} className="flex items-start gap-1">
+        // A long group (SM, SR…) wraps inside the card instead of running past its edge.
+        <div key={g.id ?? "__none"} className="flex items-start gap-1 flex-wrap min-w-0 max-w-full">
           {g.name && (
             <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wide mr-0.5 whitespace-nowrap leading-6">
               {g.code}
@@ -255,19 +256,25 @@ function CompetitionTab({ c, active, onSelect }: {
     ? rows.filter(r => r.judgingStatus === "COMPLETED")
     : status === "COMPLETED" ? [{ stateId: null, stateName: "Semua" }] : [];
   const waitingLabel = waiting.map(r => r.stateId === null ? "Semua" : r.stateName).join(", ");
+  // Green once VERIFIED, orange while anything awaits verification, grey otherwise.
+  // The selected tab is the solid shade of its colour, ringed so it stands out.
+  const tone = status === "VERIFIED" ? "verified" : waiting.length > 0 ? "waiting" : "open";
+  const toneClass = {
+    verified: active ? "bg-emerald-600 text-white ring-2 ring-emerald-300 ring-offset-1" : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200",
+    waiting:  active ? "bg-orange-500 text-white ring-2 ring-orange-300 ring-offset-1"   : "bg-orange-100 text-orange-800 hover:bg-orange-200",
+    open:     active ? "bg-rose-600 text-white ring-2 ring-rose-300 ring-offset-1"       : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200",
+  }[tone];
   return (
     <div className="flex flex-col items-center gap-0.5">
       <button onClick={() => onSelect(c.id)}
         title={`${c.code} – ${c.name}${status === "VERIFIED" ? " · VERIFIED" : ""}${waiting.length ? ` · menunggu pengesahan: ${waitingLabel}` : ""}`}
-        className={cn("text-xs px-3 py-1 rounded-full font-medium transition-colors inline-flex items-center gap-1",
-          active ? "bg-rose-600 text-white" : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200"
-        )}>
+        className={cn("text-xs px-3 py-1 rounded-full font-medium transition-colors inline-flex items-center gap-1", toneClass)}>
         {c.code}
         {status === "VERIFIED" && <ShieldCheck className="h-3 w-3" />}
       </button>
       <span className="h-3.5 flex items-center" aria-hidden={waiting.length === 0}>
         {waiting.length > 0 && (
-          <ArrowUp className="h-3.5 w-3.5 text-amber-500 animate-bounce" strokeWidth={3}
+          <ArrowUp className="h-3.5 w-3.5 text-orange-500 animate-bounce" strokeWidth={3}
             aria-label={`Menunggu pengesahan: ${waitingLabel}`} />
         )}
       </span>
@@ -472,7 +479,7 @@ export function EventResultsClient({
               : "Kedudukan Semasa"
             }
           </h2>
-          <div className="flex items-center gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap min-w-0">
             <CompetitionTabs competitions={competitionRankings} activeId={activeComp} onSelect={setActiveComp} />
             <Button size="sm" variant="outline"
               className="h-7 text-xs gap-1 border-rose-200 text-rose-700 hover:bg-rose-50 shrink-0"
