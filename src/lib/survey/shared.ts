@@ -55,6 +55,9 @@ export type SurveyInput = {
   channelEmail: boolean;
   channelManager: boolean;
   channelParticipant: boolean;
+  /** Answer before the next certificate download, per portal. */
+  managerCertGate: boolean;
+  participantCertGate: boolean;
   stateIds: string[];
   eventIds: string[];
   closesAt: string | null; // ISO
@@ -133,6 +136,9 @@ export function parseSurveyInput(body: unknown): { data: SurveyInput } | { error
       channelEmail: b.channelEmail === true,
       channelManager: b.channelManager === true,
       channelParticipant: b.channelParticipant === true,
+      // A gate only means something on a portal channel that is on.
+      managerCertGate: b.channelManager === true && b.managerCertGate === true,
+      participantCertGate: b.channelParticipant === true && b.participantCertGate === true,
       stateIds: ids(b.stateIds),
       eventIds: ids(b.eventIds),
       closesAt,
@@ -270,6 +276,7 @@ export const SURVEY_TEXT = {
     closedText: "Kaji selidik ini tidak lagi menerima jawapan.", invalid: "Pautan ini tidak sah atau kaji selidik tidak lagi tersedia.",
     results: "Keputusan setakat ini", responses: "jawapan", average: "Purata", notSet: "Gerakkan untuk memilih", clear: "Kosongkan",
     failed: "Gagal menghantar. Sila cuba lagi.", fix: "Sila semak soalan yang ditanda.", hello: "Untuk", lang: "English",
+    certGate: "Sila jawab kaji selidik ini sebelum memuat turun sijil.", continueCert: "Teruskan ke sijil",
     bannerOne: "1 kaji selidik menunggu jawapan anda", bannerMany: "{n} kaji selidik menunggu jawapan anda",
     err: {
       REQUIRED: "Soalan ini wajib dijawab.", ONE_OPTION: "Pilih satu jawapan.", MIN_SELECT: "Pilih sekurang-kurangnya {n}.",
@@ -291,6 +298,7 @@ export const SURVEY_TEXT = {
     closedText: "This survey is no longer accepting answers.", invalid: "This link is invalid or the survey is no longer available.",
     results: "Results so far", responses: "responses", average: "Average", notSet: "Move to choose", clear: "Clear",
     failed: "Could not submit. Please try again.", fix: "Please check the marked questions.", hello: "For", lang: "Bahasa Melayu",
+    certGate: "Please answer this survey before downloading certificates.", continueCert: "Continue to certificates",
     bannerOne: "1 survey is waiting for your answer", bannerMany: "{n} surveys are waiting for your answer",
     err: {
       REQUIRED: "This question is required.", ONE_OPTION: "Choose one answer.", MIN_SELECT: "Choose at least {n}.",

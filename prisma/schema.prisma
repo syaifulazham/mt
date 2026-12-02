@@ -2501,6 +2501,9 @@ model Survey {
   channelEmail       Boolean @default(false)
   channelManager     Boolean @default(false)
   channelParticipant Boolean @default(false)
+  /// Portal users must answer before their next certificate download (open surveys only).
+  managerCertGate     Boolean @default(false)
+  participantCertGate Boolean @default(false)
   /// Audience for every channel; empty = everyone.
   stateIds           String[]
   eventIds           String[]

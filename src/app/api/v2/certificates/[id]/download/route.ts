@@ -7,6 +7,7 @@ import { certConfigSchema } from "@/lib/certificates/config-schema";
 import { certificateFilename, renderCertificatePdf } from "@/lib/certificates/render";
 import { managerOwnsByIc, portalMayServe } from "@/lib/certificates/portal";
 import { getCertDistribution } from "@/lib/certificates/distribution";
+import { certGate } from "@/lib/survey/cert-gate";
 
 /**
  * GET — renders the certificate in memory and streams it.
@@ -32,9 +33,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   if (certificate.revokedAt)
     return NextResponse.json({ error: "REVOKED", reason: certificate.revokedReason }, { status: 410 });
 
-  if (!(await isAllowed(certificate.participantId, certificate.contingentId, certificate.meta, certificate.status,
-                        !!certificate.season.archivedAt, certificate.recipientIc, certificate.recipientType)))
-    return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+  const viewer = await allowedAs(certificate.participantId, certificate.contingentId, certificate.meta, certificate.status,
+                                 !!certificate.season.archivedAt, certificate.recipientIc, certificate.recipientType);
+  if (!viewer) return NextResponse.json({ error: "FORBIDDEN" }, { status: 403 });
+  // A survey marked "answer before the next certificate download" comes first.
+  if (viewer !== "ORGANIZER") {
+    const gated = await certGate(req, viewer.type, viewer.id);
+    if (gated) return gated;
+  }
 
   const parsed = certConfigSchema.safeParse(certificate.templateVersion.configuration);
   if (!parsed.success) return NextResponse.json({ error: "INVALID_TEMPLATE_CONFIG" }, { status: 500 });
@@ -65,11 +71,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
 // Organizers always; participants and managers only for certificates that are
 // distributed to their portal (Certificates → Distribution + the generator's level).
-async function isAllowed(
+// Returns who the certificate is being served to (for the survey gate), or null.
+type Viewer = "ORGANIZER" | { type: "PARTICIPANT" | "MANAGER"; id: string };
+
+async function allowedAs(
   participantId: string | null, contingentId: string | null, meta: unknown, status: string,
   archivedSeason: boolean, recipientIc: string | null, recipientType: string,
-): Promise<boolean> {
-  if (await getOrganizerSession()) return true;
+): Promise<Viewer | null> {
+  if (await getOrganizerSession()) return "ORGANIZER";
 
   // A browser can hold a participant session and a manager (Clerk) session at
   // once: a participant miss falls through to the manager check instead of
@@ -85,26 +94,30 @@ async function isAllowed(
     } else {
       own = !!participantId && participant.participantId === participantId && await portalMayServe("participant", meta, status);
     }
-    if (own) return true;
+    if (own) return { type: "PARTICIPANT", id: participant.participantId };
   }
 
   const { userId } = await clerkAuth();
   if (userId) {
     const manager = await db.managerProfile.findUnique({
       where:  { clerkUserId: userId },
-      select: { contingentManagers: { select: { contingentId: true } } },
+      select: { id: true, contingentManagers: { select: { contingentId: true } } },
     });
-    const ids = manager?.contingentManagers.map((cm) => cm.contingentId) ?? [];
+    if (!manager) return null;
+    const ids = manager.contingentManagers.map((cm) => cm.contingentId);
+    const asManager = { type: "MANAGER", id: manager.id } as const;
     // Past seasons (e.g. 2025, imported from mt25) have no distribution level and
     // usually no contingent id: they are matched to the manager's participants by IC.
+    let ok: boolean;
     if (archivedSeason)
-      return status === "READY" && (await getCertDistribution()).manager
+      ok = status === "READY" && (await getCertDistribution()).manager
         && (ids.includes(contingentId ?? "") || await managerOwnsByIc(ids, recipientIc));
     // Trainer and school / contingent certificates have no distribution level: the manager-portal switch alone decides
-    if (recipientType === "TRAINER" || recipientType === "CONTINGENT")
-      return status === "READY" && ids.includes(contingentId ?? "") && (await getCertDistribution()).manager;
-    return ids.includes(contingentId ?? "") && await portalMayServe("manager", meta, status);
+    else if (recipientType === "TRAINER" || recipientType === "CONTINGENT")
+      ok = status === "READY" && ids.includes(contingentId ?? "") && (await getCertDistribution()).manager;
+    else ok = ids.includes(contingentId ?? "") && await portalMayServe("manager", meta, status);
+    return ok ? asManager : null;
   }
 
-  return false;
+  return null;
 }

@@ -33,7 +33,7 @@ function blank(type: QuestionType): QuestionDef {
 }
 
 const EMPTY: SurveyInput = {
-  title: "", description: null, type: "SURVEY", anonymous: false, channelEmail: false, channelManager: false, channelParticipant: false,
+  title: "", description: null, type: "SURVEY", anonymous: false, channelEmail: false, channelManager: false, channelParticipant: false, managerCertGate: false, participantCertGate: false,
   stateIds: [], eventIds: [], closesAt: null, questions: [],
 };
 
@@ -194,8 +194,20 @@ export function SurveyComposer({ initialId, initialStatus, initialResponses, ini
       <Card title="Distribution">
         <div className="grid gap-3 sm:grid-cols-3">
           <Check checked={s.channelEmail} onChange={(v) => patch({ channelEmail: v })} label="Email" hint="Personal links. Nothing is sent until you press Send below." />
-          <Check checked={s.channelManager} onChange={(v) => patch({ channelManager: v })} label="Manager portal" hint="Shown on the dashboard and Surveys page." />
-          <Check checked={s.channelParticipant} onChange={(v) => patch({ channelParticipant: v })} label="Participant portal" hint="Shown on the dashboard and Kaji Selidik page." />
+          <div className="space-y-2">
+            <Check checked={s.channelManager} onChange={(v) => patch({ channelManager: v, ...(v ? {} : { managerCertGate: false }) })} label="Manager portal" hint="Shown on the dashboard and Surveys page." />
+            <div className="pl-6">
+              <Check checked={s.managerCertGate} disabled={!s.channelManager} onChange={(v) => patch({ managerCertGate: v })}
+                label="Answer survey for the first next cert download" hint="Managers in the audience must answer before their next certificate download, while the survey is open." />
+            </div>
+          </div>
+          <div className="space-y-2">
+            <Check checked={s.channelParticipant} onChange={(v) => patch({ channelParticipant: v, ...(v ? {} : { participantCertGate: false }) })} label="Participant portal" hint="Shown on the dashboard and Kaji Selidik page." />
+            <div className="pl-6">
+              <Check checked={s.participantCertGate} disabled={!s.channelParticipant} onChange={(v) => patch({ participantCertGate: v })}
+                label="Answer survey for the first next cert download" hint="Participants in the audience must answer before their next certificate download, while the survey is open." />
+            </div>
+          </div>
         </div>
         <div className="grid gap-3 sm:grid-cols-2">
           <PickList label="States" allLabel="All states" items={states} value={s.stateIds} onChange={(v) => patch({ stateIds: v })} />

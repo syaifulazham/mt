@@ -1,5 +1,6 @@
 "use client";
 
+import { followSurveyGate } from "@/lib/survey/cert-gate-client";
 import { useEffect, useState } from "react";
 import { Download, Eye, Loader2 } from "lucide-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -23,6 +24,7 @@ export function PajskViewButton({ id, title }: { id: string; title: string }) {
       setUrl(null); setError(null);
       try {
         const res = await fetch(`${pdf}?inline=1`);
+        if (await followSurveyGate(res)) return;
         if (!res.ok) {
           const j = await res.json().catch(() => ({}));
           throw new Error(

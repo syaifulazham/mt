@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { PDFDocument } from "pdf-lib";
 import { db } from "@/lib/db";
+import { certGate } from "@/lib/survey/cert-gate";
+import { managerRespondent } from "@/lib/survey/respondent-session";
 import { getCertDistribution } from "@/lib/certificates/distribution";
 import { certConfigSchema } from "@/lib/certificates/config-schema";
 import { renderCertificatePdf } from "@/lib/certificates/render";
@@ -14,12 +16,15 @@ export const maxDuration = 120;
  * GET — "Download All" for one participant: every certificate distributed to
  * the manager portal, rendered in memory and merged into a single PDF.
  */
-export async function GET(_req: NextRequest, { params }: { params: Promise<{ participantId: string }> }) {
+export async function GET(req: NextRequest, { params }: { params: Promise<{ participantId: string }> }) {
   const { userId } = await auth();
   if (!userId) return NextResponse.json({ error: "UNAUTHORIZED" }, { status: 401 });
   const contingentIds = await managerContingentIds(userId);
   if (!contingentIds) return NextResponse.json({ error: "PROFILE_NOT_FOUND" }, { status: 404 });
   if (!(await getCertDistribution()).manager) return NextResponse.json({ error: "NOT_DISTRIBUTED" }, { status: 403 });
+  const who = await managerRespondent();
+  const gated = who && await certGate(req, "MANAGER", who.id);
+  if (gated) return gated;
 
   const { participantId } = await params;
   const list = await distributedCertificates({ contingentIds, participantId });

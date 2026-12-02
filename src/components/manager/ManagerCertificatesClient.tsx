@@ -1,5 +1,6 @@
 "use client";
 
+import { followSurveyGate } from "@/lib/survey/cert-gate-client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -105,6 +106,7 @@ export function ManagerCertificatesClient() {
     setDownloading(r.id); setErr("");
     try {
       const res = await fetch(`/api/v2/manager/certificates/${r.id}/pdf`);
+      if (await followSurveyGate(res)) return;
       if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`);
       const url = URL.createObjectURL(await res.blob());
       const a = document.createElement("a");

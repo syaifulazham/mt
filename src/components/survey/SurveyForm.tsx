@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { CheckCircle2, EyeOff, Info, Loader2, Lock } from "lucide-react";
+import Link from "next/link";
+import { ArrowRight, Award, CheckCircle2, EyeOff, Info, Loader2, Lock } from "lucide-react";
 import {
   SURVEY_TEXT, TEXT_MAX, validateAnswers,
   type AnswerError, type AnswerMap, type PollTotals, type PublicQuestion, type RespondentView, type SurveyLang,
@@ -10,8 +11,12 @@ import {
 // The fill-in form, shared by the manager portal, the participant portal and the
 // emailed page. `endpoint` receives { answers }.
 
-export function SurveyForm({ survey: initial, endpoint, lang, preview = false }: {
+export function SurveyForm({ survey: initial, endpoint, lang, preview = false, certGate = false, next = null }: {
   survey: RespondentView; endpoint: string; lang: SurveyLang; preview?: boolean;
+  /** Sent here by a certificate download that this survey gates. */
+  certGate?: boolean;
+  /** Where to go back to once answered (a same-origin path). */
+  next?: string | null;
 }) {
   const t = SURVEY_TEXT[lang];
   const [survey, setSurvey] = useState(initial);
@@ -77,15 +82,26 @@ export function SurveyForm({ survey: initial, endpoint, lang, preview = false }:
       <div className="space-y-5">
         {head}
         <Notice icon={CheckCircle2} tone="ok" title={t.thanks} text={justSent ? t.thanksText : t.already} />
+        {next && (
+          <Link href={next} className="inline-flex items-center gap-1.5 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700">
+            {t.continueCert} <ArrowRight className="h-4 w-4" />
+          </Link>
+        )}
         {survey.totals && <Totals questions={survey.questions} totals={survey.totals} lang={lang} />}
       </div>
     );
   if (!survey.open)
-    return <div className="space-y-5">{head}<Notice icon={Lock} tone="muted" title={t.closed} text={t.closedText} /></div>;
+    return (
+      <div className="space-y-5">
+        {head}<Notice icon={Lock} tone="muted" title={t.closed} text={t.closedText} />
+        {next && <Link href={next} className="inline-flex items-center gap-1.5 text-sm font-medium text-blue-600 hover:underline">{t.continueCert} <ArrowRight className="h-4 w-4" /></Link>}
+      </div>
+    );
 
   return (
     <form onSubmit={submit} noValidate className="space-y-5">
       {head}
+      {certGate && <Notice icon={Award} tone="warn" text={t.certGate} />}
       <Notice icon={survey.anonymous ? EyeOff : Info} tone="muted" text={survey.anonymous ? t.anonymous : t.named} />
       {survey.questions.map((q, i) => {
         const err = errors.find((e) => e.questionId === q.id);
@@ -237,10 +253,11 @@ const Clear = ({ label, onClick }: { label: string; onClick: () => void }) => (
   <button type="button" onClick={onClick} className="mt-2 text-xs text-zinc-500 underline hover:text-zinc-800 dark:hover:text-zinc-200">{label}</button>
 );
 
-function Notice({ icon: Icon, tone, title, text }: { icon: React.ElementType; tone: "ok" | "muted"; title?: string; text: string }) {
+function Notice({ icon: Icon, tone, title, text }: { icon: React.ElementType; tone: "ok" | "muted" | "warn"; title?: string; text: string }) {
   return (
     <div className={`flex gap-3 rounded-xl border p-4 text-sm ${
       tone === "ok" ? "border-emerald-200 bg-emerald-50 text-emerald-900 dark:border-emerald-900 dark:bg-emerald-950/30 dark:text-emerald-200"
+      : tone === "warn" ? "border-amber-200 bg-amber-50 text-amber-900 dark:border-amber-900 dark:bg-amber-950/30 dark:text-amber-200"
                     : "border-zinc-200 bg-zinc-50 text-zinc-600 dark:border-zinc-800 dark:bg-zinc-900 dark:text-zinc-400"}`}>
       <Icon className="mt-0.5 h-4 w-4 shrink-0" />
       <div>{title && <p className="font-semibold">{title}</p>}<p>{text}</p></div>

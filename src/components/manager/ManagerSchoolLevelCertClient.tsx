@@ -1,5 +1,6 @@
 "use client";
 
+import { followSurveyGate } from "@/lib/survey/cert-gate-client";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useTranslations } from "next-intl";
@@ -27,6 +28,7 @@ const CHUNK = 10; // GENERAL_CHUNK
 
 async function downloadPdf(ids: string[]) {
   const res = await fetch(`${GENERAL_API}/pdf`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids }) });
+  if (await followSurveyGate(res)) return;
   if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? `HTTP ${res.status}`);
   const name = /filename="([^"]+)"/.exec(res.headers.get("Content-Disposition") ?? "")?.[1] ?? "Sijil.pdf";
   const url = URL.createObjectURL(await res.blob());

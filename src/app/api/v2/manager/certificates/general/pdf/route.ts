@@ -2,6 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { auth } from "@clerk/nextjs/server";
 import { PDFDocument } from "pdf-lib";
 import { db } from "@/lib/db";
+import { certGate } from "@/lib/survey/cert-gate";
+import { managerRespondent } from "@/lib/survey/respondent-session";
 import { getCertDistribution } from "@/lib/certificates/distribution";
 import { certConfigSchema } from "@/lib/certificates/config-schema";
 import { renderCertificatePdf } from "@/lib/certificates/render";
@@ -22,6 +24,9 @@ export async function POST(req: NextRequest) {
   const contingentIds = await managerContingentIds(userId);
   if (!contingentIds) return NextResponse.json({ error: "PROFILE_NOT_FOUND" }, { status: 404 });
   if (!(await getCertDistribution()).manager) return NextResponse.json({ error: "NOT_DISTRIBUTED" }, { status: 403 });
+  const who = await managerRespondent();
+  const gated = who && await certGate(req, "MANAGER", who.id);
+  if (gated) return gated;
 
   const { ids } = await req.json().catch(() => ({})) as { ids?: string[] };
   const want = [...new Set((ids ?? []).filter(x => typeof x === "string"))].slice(0, GENERAL_PDF_MAX);

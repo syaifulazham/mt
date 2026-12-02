@@ -31,6 +31,7 @@ export function toInput(s: SurveyRow): SurveyInput {
   return {
     title: s.title, description: s.description, type: s.type as SurveyType, anonymous: s.anonymous,
     channelEmail: s.channelEmail, channelManager: s.channelManager, channelParticipant: s.channelParticipant,
+    managerCertGate: s.managerCertGate, participantCertGate: s.participantCertGate,
     stateIds: s.stateIds, eventIds: s.eventIds, closesAt: s.closesAt?.toISOString() ?? null,
     questions: questionDefs(s),
   };
@@ -53,6 +54,7 @@ export const lockSurvey = (tx: Prisma.TransactionClient, id: string, mode: "UPDA
 export const surveyColumns = (d: SurveyInput) => ({
   title: d.title, description: d.description, type: d.type, anonymous: d.anonymous,
   channelEmail: d.channelEmail, channelManager: d.channelManager, channelParticipant: d.channelParticipant,
+  managerCertGate: d.managerCertGate, participantCertGate: d.participantCertGate,
   stateIds: d.stateIds, eventIds: d.eventIds, closesAt: d.closesAt ? new Date(d.closesAt) : null,
 });
 
