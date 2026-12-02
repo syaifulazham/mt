@@ -221,24 +221,35 @@ function CompetitionTabs({ competitions, activeId, onSelect }: {
     );
   }
 
+  // A table: the target group in the first column, then up to TAB_COLUMNS codes
+  // per row, continuing on the next row under the same group. One grid for every
+  // group, so the columns line up down the whole list. Each label spans its
+  // group's rows; the next label is pinned to column 1, which starts a new row.
   return (
-    <div className="flex gap-3 flex-wrap items-start min-w-0">
-      {groups.map((g) => (
-        // A long group (SM, SR…) wraps inside the card instead of running past its edge.
-        <div key={g.id ?? "__none"} className="flex items-start gap-1 flex-wrap min-w-0 max-w-full">
-          {g.name && (
-            <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wide mr-0.5 whitespace-nowrap leading-6">
-              {g.code}
-            </span>
-          )}
-          {g.items.map((c) => (
-            <CompetitionTab key={c.id} c={c} active={activeId === c.id} onSelect={onSelect} />
-          ))}
-        </div>
-      ))}
+    <div className="w-full overflow-x-auto">
+      <div className="grid gap-x-1.5 gap-y-0.5 items-start"
+        style={{ gridTemplateColumns: `auto repeat(${TAB_COLUMNS}, minmax(3.75rem, max-content))` }}>
+        {groups.map((g) => {
+          const rows = Math.max(1, Math.ceil(g.items.length / TAB_COLUMNS));
+          return (
+            <Fragment key={g.id ?? "__none"}>
+              <span className="text-[10px] font-semibold text-zinc-400 uppercase tracking-wide whitespace-nowrap leading-6 pr-2"
+                style={{ gridColumnStart: 1, gridRowEnd: `span ${rows}` }}>
+                {g.code ?? "Lain-lain"}
+              </span>
+              {g.items.map((c) => (
+                <CompetitionTab key={c.id} c={c} active={activeId === c.id} onSelect={onSelect} fill />
+              ))}
+            </Fragment>
+          );
+        })}
+      </div>
     </div>
   );
 }
+
+/** Competition codes per row in the table layout. */
+const TAB_COLUMNS = 10;
 
 // ── Competition tab ────────────────────────────────────────────────────────────
 // Code button with a judging marker: a shield inside once VERIFIED, and an
@@ -246,8 +257,10 @@ function CompetitionTabs({ competitions, activeId, onSelect }: {
 // verification — the whole competition ("Semua") or any state announced
 // SELESAI. Every tab reserves the marker row so they stay aligned.
 
-function CompetitionTab({ c, active, onSelect }: {
+function CompetitionTab({ c, active, onSelect, fill = false }: {
   c: CompetitionRanking; active: boolean; onSelect: (id: string) => void;
+  /** Stretch to the table cell so every button in a column is the same width. */
+  fill?: boolean;
 }) {
   const status = c.judging?.status;
   const rows = c.judging?.rows ?? [];
@@ -260,15 +273,18 @@ function CompetitionTab({ c, active, onSelect }: {
   // The selected tab is the solid shade of its colour, ringed so it stands out.
   const tone = status === "VERIFIED" ? "verified" : waiting.length > 0 ? "waiting" : "open";
   const toneClass = {
-    verified: active ? "bg-emerald-600 text-white ring-2 ring-emerald-300 ring-offset-1" : "bg-emerald-100 text-emerald-800 hover:bg-emerald-200",
-    waiting:  active ? "bg-orange-500 text-white ring-2 ring-orange-300 ring-offset-1"   : "bg-orange-100 text-orange-800 hover:bg-orange-200",
-    open:     active ? "bg-rose-600 text-white ring-2 ring-rose-300 ring-offset-1"       : "bg-zinc-100 text-zinc-500 hover:bg-zinc-200",
+    // Unselected tabs carry a thin outline so they still show on the card's own
+    // green (verified) or amber (waiting) header.
+    verified: active ? "bg-emerald-600 text-white ring-2 ring-emerald-300 ring-offset-1" : "bg-emerald-50 text-emerald-800 ring-1 ring-inset ring-emerald-300 hover:bg-emerald-100",
+    waiting:  active ? "bg-orange-500 text-white ring-2 ring-orange-300 ring-offset-1"   : "bg-orange-50 text-orange-800 ring-1 ring-inset ring-orange-300 hover:bg-orange-100",
+    open:     active ? "bg-rose-600 text-white ring-2 ring-rose-300 ring-offset-1"       : "bg-white text-zinc-500 ring-1 ring-inset ring-zinc-200 hover:bg-zinc-100",
   }[tone];
   return (
     <div className="flex flex-col items-center gap-0.5">
       <button onClick={() => onSelect(c.id)}
         title={`${c.code} – ${c.name}${status === "VERIFIED" ? " · VERIFIED" : ""}${waiting.length ? ` · menunggu pengesahan: ${waitingLabel}` : ""}`}
-        className={cn("text-xs px-3 py-1 rounded-full font-medium transition-colors inline-flex items-center gap-1", toneClass)}>
+        className={cn("text-xs px-3 py-1 rounded-full font-medium transition-colors inline-flex items-center justify-center gap-1 whitespace-nowrap",
+          fill && "w-full", toneClass)}>
         {c.code}
         {status === "VERIFIED" && <ShieldCheck className="h-3 w-3" />}
       </button>
@@ -479,7 +495,7 @@ export function EventResultsClient({
               : "Kedudukan Semasa"
             }
           </h2>
-          <div className="flex items-center gap-2 flex-wrap min-w-0">
+          <div className="flex items-center gap-2 flex-wrap min-w-0 w-full">
             <CompetitionTabs competitions={competitionRankings} activeId={activeComp} onSelect={setActiveComp} />
             <Button size="sm" variant="outline"
               className="h-7 text-xs gap-1 border-rose-200 text-rose-700 hover:bg-rose-50 shrink-0"
