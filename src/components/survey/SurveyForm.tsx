@@ -4,7 +4,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Award, CheckCircle2, EyeOff, Info, Loader2, Lock } from "lucide-react";
 import {
-  SURVEY_TEXT, TEXT_MAX, validateAnswers,
+  MAX_SLIDER_BUTTONS, SURVEY_TEXT, TEXT_MAX, sliderValues, validateAnswers,
   type AnswerError, type AnswerMap, type PollTotals, type PublicQuestion, type RespondentView, type SurveyLang,
 } from "@/lib/survey/shared";
 
@@ -225,6 +225,33 @@ function Field({ q, value, onChange, lang }: {
   const mid = min + Math.round((top - min) / step / 2) * step;
   // Undo binary drift (0.1 + 0.2) so the stored value is what is displayed.
   const pick = (raw: string) => onChange(Number((min + Math.round((Number(raw) - min) / step) * step).toFixed(6)));
+  const values = q.sliderButtons ? sliderValues(min, max, step) : [];
+  if (values.length > 0 && values.length <= MAX_SLIDER_BUTTONS) {
+    return (
+      <div>
+        <div role="radiogroup" aria-label={q.text} className="flex gap-1.5 overflow-x-auto pb-1">
+          {values.map((n) => {
+            const on = v === n;
+            return (
+              <button key={n} type="button" role="radio" aria-checked={on} onClick={() => onChange(n)}
+                className={`min-w-11 flex-1 rounded-lg border px-2 py-2.5 text-sm font-semibold tabular-nums transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-violet-400 ${
+                  on ? "border-violet-600 bg-violet-600 text-white shadow-sm"
+                     : "border-zinc-300 bg-white text-zinc-700 hover:border-violet-400 hover:bg-violet-50 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-200 dark:hover:bg-violet-950/40"}`}>
+                {n}
+              </button>
+            );
+          })}
+        </div>
+        {(q.minLabel || q.maxLabel) && (
+          <div className="mt-1 flex justify-between gap-4 text-xs text-zinc-500 dark:text-zinc-400">
+            <span>{q.minLabel}</span>
+            <span className="text-right">{q.maxLabel}</span>
+          </div>
+        )}
+        {v !== null && !q.required && <Clear label={t.clear} onClick={() => onChange(undefined)} />}
+      </div>
+    );
+  }
   return (
     <div>
       <div className="flex items-center gap-4">

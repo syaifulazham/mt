@@ -72,6 +72,7 @@ function cleanQuestion(raw: unknown): QuestionDef | null {
     minSelect, maxSelect, minValue, maxValue, step,
     minLabel: type === "SLIDER" ? text(q.minLabel, 100) || null : null,
     maxLabel: type === "SLIDER" ? text(q.maxLabel, 100) || null : null,
+    sliderButtons: false,
     options,
   };
 }

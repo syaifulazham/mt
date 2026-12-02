@@ -2543,6 +2543,7 @@ model SurveyQuestion {
   step      Float? // SLIDER; NUMBER with step 1 = whole numbers only
   minLabel  String? // SLIDER end labels
   maxLabel  String?
+  sliderButtons Boolean @default(false) // SLIDER shown as a row of toggle buttons
 
   survey  Survey         @relation(fields: [surveyId], references: [id], onDelete: Cascade)
   options SurveyOption[]

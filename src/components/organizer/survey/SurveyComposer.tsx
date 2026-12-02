@@ -9,7 +9,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SurveyForm } from "@/components/survey/SurveyForm";
 import {
-  isNumberType, isOptionType, MAX_QUESTIONS, TEXT_MAX, publishProblems, QUESTION_TYPE_LABEL, QUESTION_TYPES,
+  isNumberType, isOptionType, MAX_QUESTIONS, MAX_SLIDER_BUTTONS, sliderValues, TEXT_MAX, publishProblems, QUESTION_TYPE_LABEL, QUESTION_TYPES,
   type OptionDef, type QuestionDef, type QuestionType, type SurveyInput, type SurveyStatus,
 } from "@/lib/survey/shared";
 import { SurveyAiDialog } from "./SurveyAiDialog";
@@ -27,7 +27,7 @@ function blank(type: QuestionType): QuestionDef {
     id: tmpId(), type, text: "", helpText: null, required: true, weighted: false,
     minSelect: null, maxSelect: null,
     minValue: type === "SLIDER" ? 0 : null, maxValue: type === "SLIDER" ? 10 : null, step: type === "SLIDER" ? 1 : null,
-    minLabel: null, maxLabel: null,
+    minLabel: null, maxLabel: null, sliderButtons: false,
     options: type === "BINARY" ? [option("Ya"), option("Tidak")] : isOptionType(type) ? [option(), option()] : [],
   };
 }
@@ -367,6 +367,7 @@ function QuestionEditor({ q, index, count, locked, onChange, onMove, onRemove, o
           <Field label="Label at maximum (optional)"><input className={inputCls} value={q.maxLabel ?? ""} maxLength={100} onChange={(e) => onChange({ maxLabel: e.target.value || null })} /></Field>
         </div>
       )}
+      {q.type === "SLIDER" && <SliderDisplay q={q} onChange={onChange} />}
     </div>
   );
 }
@@ -388,6 +389,35 @@ const Card = ({ title, children }: { title: string; children: React.ReactNode })
 const Field = ({ label, required, children }: { label: string; required?: boolean; children: React.ReactNode }) => (
   <label className="block"><span className="mb-1 block text-xs font-medium text-zinc-500">{label}{required && <span className="text-rose-500"> *</span>}</span>{children}</label>
 );
+/** Slider or a row of toggle buttons. Presentation only, so it stays editable after responses arrive. */
+function SliderDisplay({ q, onChange }: { q: QuestionDef; onChange: (patch: Partial<QuestionDef>) => void }) {
+  const count = q.minValue !== null && q.maxValue !== null && q.step ? sliderValues(q.minValue, q.maxValue, q.step).length : 0;
+  const tooMany = count > MAX_SLIDER_BUTTONS;
+  const choices = [{ v: false, label: "Slider" }, { v: true, label: "Toggle buttons" }] as const;
+  return (
+    <div>
+      <span className="mb-1 block text-xs font-medium text-zinc-500">Display</span>
+      <div role="radiogroup" aria-label="Display" className="inline-flex rounded-lg border border-zinc-300 p-0.5">
+        {choices.map((c) => (
+          <button key={c.label} type="button" role="radio" aria-checked={q.sliderButtons === c.v}
+            onClick={() => onChange({ sliderButtons: c.v })}
+            className={cn("rounded-md px-3 py-1.5 text-sm font-medium",
+              q.sliderButtons === c.v ? "bg-violet-600 text-white" : "text-zinc-600 hover:bg-zinc-100")}>
+            {c.label}
+          </button>
+        ))}
+      </div>
+      <p className={cn("mt-1 text-xs", q.sliderButtons && tooMany ? "text-rose-600" : "text-zinc-500")}>
+        {q.sliderButtons
+          ? tooMany
+            ? `${count} values is too many for buttons (at most ${MAX_SLIDER_BUTTONS}). Use a larger step or the slider.`
+            : `One button per value${count ? ` (${count})` : ""}, side by side. Suits short scales such as 1–5.`
+          : "Respondents drag a slider between the minimum and maximum."}
+      </p>
+    </div>
+  );
+}
+
 const Check = ({ checked, onChange, label, hint, disabled }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; disabled?: boolean }) => (
   <label className={`flex items-start gap-2 text-sm ${disabled ? "text-zinc-400" : "text-zinc-800"}`}>
     <input type="checkbox" className="mt-0.5 h-4 w-4 accent-violet-600" checked={checked} disabled={disabled} onChange={(e) => onChange(e.target.checked)} />

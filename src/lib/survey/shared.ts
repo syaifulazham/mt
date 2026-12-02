@@ -28,6 +28,15 @@ export const CHANNEL_LABEL: Record<SurveyChannel, string> = {
 export const isOptionType = (t: string) => t === "BINARY" || t === "SINGLE" || t === "DROPDOWN" || t === "MULTIPLE";
 export const isNumberType = (t: string) => t === "NUMBER" || t === "SLIDER";
 
+/** Most values a SLIDER may show as toggle buttons. */
+export const MAX_SLIDER_BUTTONS = 21;
+/** Every value on a slider's step grid, min first (capped well above MAX_SLIDER_BUTTONS). */
+export function sliderValues(min: number, max: number, step: number): number[] {
+  if (!(step > 0) || max < min) return [];
+  const n = Math.min(Math.floor((max - min) / step + 1e-9), 1000);
+  return Array.from({ length: n + 1 }, (_, i) => Number((min + i * step).toFixed(6)));
+}
+
 export type OptionDef = { id: string; label: string; weight: number | null };
 export type QuestionDef = {
   id: string;
@@ -43,6 +52,8 @@ export type QuestionDef = {
   step: number | null;
   minLabel: string | null;
   maxLabel: string | null;
+  /** SLIDER only: answer with a row of toggle buttons, one per value, instead of a slider. */
+  sliderButtons: boolean;
   options: OptionDef[];
 };
 
@@ -123,6 +134,7 @@ export function parseSurveyInput(body: unknown): { data: SurveyInput } | { error
       step: isNumberType(type) ? num(q.step) : null,
       minLabel: type === "SLIDER" ? strOrNull(q.minLabel, 100) : null,
       maxLabel: type === "SLIDER" ? strOrNull(q.maxLabel, 100) : null,
+      sliderButtons: type === "SLIDER" && q.sliderButtons === true,
       options,
     });
   }
@@ -178,6 +190,8 @@ export function publishProblems(s: SurveyInput): string[] {
       else if (q.step === null || q.step <= 0 || q.step > q.maxValue - q.minValue)
         out.push(`${at}: the slider step must be above 0 and within its range.`);
       else if ((q.maxValue - q.minValue) / q.step > 10_000) out.push(`${at}: the slider step is too small for its range.`);
+      else if (q.sliderButtons && sliderValues(q.minValue, q.maxValue, q.step).length > MAX_SLIDER_BUTTONS)
+        out.push(`${at}: toggle buttons allow at most ${MAX_SLIDER_BUTTONS} values; use a larger step or the slider.`);
     }
   });
   return out;

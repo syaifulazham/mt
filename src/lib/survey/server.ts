@@ -22,7 +22,7 @@ export function questionDefs(s: SurveyRow): QuestionDef[] {
   return s.questions.map((q) => ({
     id: q.id, type: q.type as QuestionType, text: q.text, helpText: q.helpText, required: q.required, weighted: q.weighted,
     minSelect: q.minSelect, maxSelect: q.maxSelect, minValue: q.minValue, maxValue: q.maxValue, step: q.step,
-    minLabel: q.minLabel, maxLabel: q.maxLabel,
+    minLabel: q.minLabel, maxLabel: q.maxLabel, sliderButtons: q.sliderButtons,
     options: q.options.map((o) => ({ id: o.id, label: o.label, weight: o.weight })),
   }));
 }
@@ -77,7 +77,7 @@ export async function replaceQuestions(tx: Prisma.TransactionClient, surveyId: s
     data: rows.map(({ q, id, sortOrder }) => ({
       id, surveyId, sortOrder, type: q.type, text: q.text, helpText: q.helpText, required: q.required, weighted: q.weighted,
       minSelect: q.minSelect, maxSelect: q.maxSelect, minValue: q.minValue, maxValue: q.maxValue, step: q.step,
-      minLabel: q.minLabel, maxLabel: q.maxLabel,
+      minLabel: q.minLabel, maxLabel: q.maxLabel, sliderButtons: q.sliderButtons,
     })),
   });
   await tx.surveyOption.createMany({
@@ -90,10 +90,10 @@ export async function replaceQuestions(tx: Prisma.TransactionClient, surveyId: s
 export async function updateWording(tx: Prisma.TransactionClient, before: QuestionDef[], after: QuestionDef[]) {
   for (let i = 0; i < before.length; i++) {
     const a = before[i], b = after[i];
-    if (a.text !== b.text || a.helpText !== b.helpText || a.minLabel !== b.minLabel || a.maxLabel !== b.maxLabel)
+    if (a.text !== b.text || a.helpText !== b.helpText || a.minLabel !== b.minLabel || a.maxLabel !== b.maxLabel || a.sliderButtons !== b.sliderButtons)
       await tx.surveyQuestion.update({
         where: { id: a.id },
-        data: { text: b.text, helpText: b.helpText, minLabel: b.minLabel, maxLabel: b.maxLabel },
+        data: { text: b.text, helpText: b.helpText, minLabel: b.minLabel, maxLabel: b.maxLabel, sliderButtons: b.sliderButtons },
       });
     for (let j = 0; j < a.options.length; j++)
       if (a.options[j].label !== b.options[j].label)

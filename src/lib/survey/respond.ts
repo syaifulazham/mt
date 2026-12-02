@@ -18,7 +18,7 @@ const publicQuestions = (s: SurveyRow): PublicQuestion[] =>
   questionDefs(s).map((q) => ({
     id: q.id, type: q.type, text: q.text, helpText: q.helpText, required: q.required,
     minSelect: q.minSelect, maxSelect: q.maxSelect, minValue: q.minValue, maxValue: q.maxValue, step: q.step,
-    minLabel: q.minLabel, maxLabel: q.maxLabel,
+    minLabel: q.minLabel, maxLabel: q.maxLabel, sliderButtons: q.sliderButtons,
     options: q.options.map((o) => ({ id: o.id, label: o.label })),
   }));
 
