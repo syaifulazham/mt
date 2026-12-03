@@ -41,7 +41,7 @@
 import { CertTargetType, Prisma } from "@prisma/client";
 import { db } from "@/lib/db";
 import { computeCompetitionResults, internationalRankings, type RankingEntry } from "@/lib/resultsRankings";
-import { compareScoreTime } from "@/lib/sharedRank";
+import { compareScoreTime, isUnscored } from "@/lib/sharedRank";
 import { resolveResultScope } from "@/lib/resultScope";
 import { gradeOf, gradePrintLabel } from "@/lib/class-grade";
 import { gradesByTeam } from "@/lib/class-grade-server";
@@ -550,6 +550,7 @@ async function resolveOne(
       const perGroup = new Map<string, { e: RankingEntry; rank: number; count: number }>();
       return r.rankings.flatMap(e => {
         const grade = graded ? teamGrade.get(gradeKey(r, e)) ?? null : null;
+        if (isUnscored(e)) return []; // no score, no place
         const group = `${byState ? e.stateId ?? "-" : "-"}|${grade?.key ?? ""}`;
         const prev = perGroup.get(group);
         const count = (prev?.count ?? 0) + 1;

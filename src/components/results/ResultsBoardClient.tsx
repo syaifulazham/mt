@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback, useRef } from "react";
-import { compareScoreTime, withSharedRanks, type SharedRankMode } from "@/lib/sharedRank";
+import { compareScoreTime, isRanked, withSharedRanks, type SharedRankMode } from "@/lib/sharedRank";
 import { Trophy, Loader2, Eye, EyeOff, Lock, Star, X, ChevronDown, SlidersHorizontal, Hourglass } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -152,6 +152,7 @@ function ContingentLogo({ logo, name, size = "md", style }: { logo: string | nul
 // ── Rank label (Malay ordinal) ─────────────────────────────────────────────────
 
 function tempatLabel(rank: number): string {
+  if (!isRanked(rank)) return "Tiada kedudukan";
   const named: Record<number, string> = { 1: "Pertama", 2: "Kedua", 3: "Ketiga" };
   return `Tempat ${named[rank] ?? `Ke-${rank}`}`;
 }
@@ -596,8 +597,12 @@ const fmtScore = (e: { totalScore: number; order?: number | null }) => (e.order 
 /** "Mata" for a duel's Kedudukan Akhir, "Markah" otherwise. */
 const scoreLabel = (rows: { order?: number | null }[]) => (rows.some(r => r.order != null) ? "Mata" : "Markah");
 
+/** The podium's teams: the first three, minus any without a score (they sort last). */
+const podiumOf = (rankings: RankEntry[]) => rankings.slice(0, 3).filter(r => isRanked(r.rank));
+
 function Podium({ rankings, onSelect }: { rankings: RankEntry[]; onSelect: (e: RankEntry) => void }) {
-  const top3 = [rankings[1], rankings[0], rankings[2]]; // silver, gold, bronze order
+  const placed = podiumOf(rankings); // unscored teams never stand on it
+  const top3 = [placed[1], placed[0], placed[2]]; // silver, gold, bronze order
 
   return (
     <div className="flex items-end justify-center gap-3 mb-8 px-4">
@@ -643,7 +648,7 @@ function Podium({ rankings, onSelect }: { rankings: RankEntry[]; onSelect: (e: R
 // ── Rankings table (rank 4+) ───────────────────────────────────────────────────
 
 function RankingsTable({ rankings, onSelect }: { rankings: RankEntry[]; onSelect: (e: RankEntry) => void }) {
-  const rest = rankings.slice(3);
+  const rest = rankings.slice(podiumOf(rankings).length);
   if (!rest.length) return null;
 
   return (
@@ -665,7 +670,7 @@ function RankingsTable({ rankings, onSelect }: { rankings: RankEntry[]; onSelect
               className="border-b border-white/5 hover:bg-white/10 transition-colors cursor-pointer"
               onClick={() => onSelect(r)}
             >
-              <td className="px-4 py-3 text-white/50 font-bold text-sm">{r.rank}</td>
+              <td className="px-4 py-3 text-white/50 font-bold text-sm">{isRanked(r.rank) ? r.rank : "—"}</td>
               <td className="px-4 py-3 text-white font-medium">{r.teamName}</td>
               <td className="px-4 py-3">
                 <div className="flex items-center gap-2">
@@ -713,7 +718,7 @@ function InternationalBoard({ rankings, onSelect }: { rankings: RankEntry[]; onS
           {rankings.map(r => (
             <tr key={r.teamId} className="border-b border-white/5 hover:bg-white/10 transition-colors cursor-pointer" onClick={() => onSelect(r)}>
               <td className="px-4 py-3 font-bold text-lg">
-                {r.rank === 1 ? "🥇" : r.rank === 2 ? "🥈" : r.rank === 3 ? "🥉" : <span className="text-white/50 text-sm">{r.rank}</span>}
+                {r.rank === 1 ? "🥇" : r.rank === 2 ? "🥈" : r.rank === 3 ? "🥉" : <span className="text-white/50 text-sm">{isRanked(r.rank) ? r.rank : "—"}</span>}
               </td>
               <td className="px-4 py-3 whitespace-nowrap">
                 <span className="mr-1.5">{flagEmoji(r.countryCode)}</span>

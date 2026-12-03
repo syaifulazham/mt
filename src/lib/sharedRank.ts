@@ -13,7 +13,23 @@ export function parseSharedRankMode(v: unknown): SharedRankMode {
 }
 
 /**
- * Ranks entries that are already in ranking order under `compare`. Entries that
+ * Rank given to an entry with no score (total 0, no time, no duel order): it is
+ * listed, last, but not placed. Large rather than null so every `rank <= n` /
+ * `rank > 3` / `rank === 1` check already leaves it out; show it as "—".
+ */
+export const UNRANKED = Number.MAX_SAFE_INTEGER;
+export const isRanked = (rank: number | null | undefined): rank is number =>
+  rank != null && rank >= 1 && rank < UNRANKED;
+
+/** No score to place on: total 0 (or below), no best time and no duel order. */
+export function isUnscored(entry: unknown): boolean {
+  const e = entry as { totalScore?: unknown; bestTime?: unknown; order?: unknown };
+  return typeof e.totalScore === "number" && e.totalScore <= 0 && e.bestTime == null && e.order == null;
+}
+
+/**
+ * Ranks entries that are already in ranking order under `compare`. Entries
+ * without a score get UNRANKED instead of a place. Entries that
  * compare equal (same total score and same best time, or both without a time)
  * share a rank; `mode` decides whether the next rank skips the shared places.
  *
@@ -28,6 +44,7 @@ export function withSharedRanks<T>(
 ): (T & { rank: number })[] {
   const last = new Map<string, { entry: T; rank: number; count: number }>();
   return sorted.map(entry => {
+    if (isUnscored(entry)) return { ...entry, rank: UNRANKED };
     const k = group ? group(entry) : "";
     const prev = last.get(k);
     const count = (prev?.count ?? 0) + 1;

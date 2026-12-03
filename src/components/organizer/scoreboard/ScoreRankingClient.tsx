@@ -7,7 +7,7 @@ import { TeamAvatar, preferFor } from "@/components/duel/TeamAvatar";
 import { cn } from "@/lib/utils";
 import { formatTime } from "@/lib/judgingTime";
 import type { CompetitionResult, RankingEntry } from "@/lib/resultsRankings";
-import { compareScoreTime, withSharedRanks } from "@/lib/sharedRank";
+import { compareScoreTime, isRanked, withSharedRanks } from "@/lib/sharedRank";
 import { groupByGrade } from "@/lib/class-grade";
 import { TeamCertCell, useTeamCertCounts } from "@/components/organizer/scoreboard/TeamCertCell";
 
@@ -102,7 +102,7 @@ export function ScoreRankingClient({ event, ecId, competition }: {
                   <td className="px-4 py-2.5">
                     <span className={cn("inline-flex h-7 w-7 items-center justify-center rounded-full text-xs font-bold",
                       r.rank === 1 ? "bg-amber-400 text-white" : r.rank === 2 ? "bg-zinc-300 text-white" : r.rank === 3 ? "bg-orange-300 text-white" : "bg-zinc-100 text-zinc-500")}>
-                      {r.rank <= 3 ? <Trophy className="h-3.5 w-3.5" /> : r.rank}
+                      {r.rank <= 3 ? <Trophy className="h-3.5 w-3.5" /> : isRanked(r.rank) ? r.rank : "—"}
                     </span>
                   </td>
                   <td className="px-4 py-2.5 font-medium text-zinc-800">{r.teamName}</td>

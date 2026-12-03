@@ -1,3 +1,4 @@
+import { isRanked } from "@/lib/sharedRank";
 import { formatDuration } from "@/lib/judgingTime";
 
 // ── Types ──────────────────────────────────────────────────────────────────────
@@ -154,7 +155,7 @@ export async function exportResultsExcel({
 
       // Col A: rank
       const rankCell = dRow.getCell(1);
-      rankCell.value = r.rank;
+      rankCell.value = isRanked(r.rank) ? r.rank : "—";
       rankCell.alignment = { horizontal: "center", vertical: "middle" };
       rankCell.font = { bold: r.rank <= 3, color: { argb: "FF374151" } };
       rankCell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: bg } };

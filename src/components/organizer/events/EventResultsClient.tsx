@@ -1,5 +1,6 @@
 "use client";
 
+import { isRanked } from "@/lib/sharedRank";
 import { Fragment, useState } from "react";
 import Link from "next/link";
 import {
@@ -444,7 +445,7 @@ export function EventResultsClient({
         <td className="px-4 py-3 text-center">
           {MEDAL[r.rank]
             ? <span className="text-lg">{MEDAL[r.rank].icon}</span>
-            : <span className="text-xs font-bold text-zinc-400">{r.rank}</span>
+            : <span className="text-xs font-bold text-zinc-400">{isRanked(r.rank) ? r.rank : "—"}</span>
           }
         </td>
         <td className="px-4 py-3 font-medium text-zinc-800">{r.teamName}</td>
