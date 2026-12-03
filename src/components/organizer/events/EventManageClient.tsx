@@ -4,7 +4,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import Link from "next/link";
 import {
   ArrowLeft, ClipboardList, Users, BarChart3, Gavel, Trophy, UserPlus, ClipboardCheck,
-  LayoutDashboard, Scale, Award, Globe, Globe2, Megaphone, Fingerprint, MonitorPlay, UserCheck, Sparkles, Medal,
+  LayoutDashboard, Scale, Award, Globe, Globe2, Megaphone, Fingerprint, MonitorPlay, UserCheck, Sparkles, Medal, Joystick, Plane,
   Camera, Images, Swords, BookOpen, ListChecks,
 } from "lucide-react";
 import type { OrganizerRole } from "@/types";
@@ -255,6 +255,24 @@ const CSI_MODULE: Module = {
   description: "Pasukan berdaftar mengikut kes Eptim CSI, berserta status dan markah.",
   color: "text-indigo-600", bg: "bg-indigo-50", border: "border-indigo-100",
   href: "eptim-csi",
+  pos: { x: COL[0], y: 0 },
+};
+
+const FC1_MODULE: Module = {
+  icon: Joystick,
+  title: "Eptim FC-1",
+  description: "Peserta berdaftar mengikut cabaran Eptim FC-1, berserta status dan markah — dan selaraskan ke penghakiman.",
+  color: "text-emerald-600", bg: "bg-emerald-50", border: "border-emerald-100",
+  href: "eptim-fc1",
+  pos: { x: COL[0], y: 0 },
+};
+
+const DRONE_MODULE: Module = {
+  icon: Plane,
+  title: "Eptim Drone",
+  description: "Pasukan / peserta berdaftar mengikut cabaran Eptim Drone, berserta status dan markah — dan selaraskan ke penghakiman.",
+  color: "text-sky-600", bg: "bg-sky-50", border: "border-sky-100",
+  href: "eptim-drone",
   pos: { x: COL[0], y: 0 },
 };
 
@@ -540,6 +558,8 @@ export function EventManageClient({
   hasWebcraft = false,
   hasCsi = false,
   hasQuizzly = false,
+  hasFc1 = false,
+  hasDrone = false,
 }: {
   event: EventSummary;
   role: OrganizerRole;
@@ -549,8 +569,16 @@ export function EventManageClient({
   hasCsi?: boolean;
   /** The event has a competition integrated with Asia Spark Quizzly. */
   hasQuizzly?: boolean;
+  /** The event has a competition linked to Eptim FC-1 challenges. */
+  hasFc1?: boolean;
+  /** The event has a competition linked to Eptim Drone challenges. */
+  hasDrone?: boolean;
 }) {
-  const monitorModules = [...(hasCsi ? [CSI_MODULE] : []), ...(hasQuizzly ? [QUIZZLY_MODULE] : [])];
+  const monitorModules = [
+    ...(hasCsi ? [CSI_MODULE] : []), ...(hasFc1 ? [FC1_MODULE] : []), ...(hasDrone ? [DRONE_MODULE] : []),
+    ...(hasQuizzly ? [QUIZZLY_MODULE] : []),
+  ];
+  const monitorRows = Math.ceil(monitorModules.length / 3);
   const start = fmtDate(event.startDate);
   const end   = fmtDate(event.endDate);
   const isOnline = ONLINE_SCOPES.includes(event.scope);
@@ -693,9 +721,9 @@ export function EventManageClient({
             <div className="h-px flex-1 bg-zinc-200" />
           </div>
           <div className="overflow-x-auto">
-            <div style={{ position: "relative", width: CANVAS_W, height: CARD_H + 24 }}>
+            <div style={{ position: "relative", width: CANVAS_W, height: (monitorRows - 1) * ROW[1] + CARD_H + 24 }}>
               {monitorModules.map((mod, i) => (
-                <ModuleCard key={mod.title} mod={{ ...mod, pos: { x: COL[i % 3], y: 0 } }} eventSlug={event.slug} />
+                <ModuleCard key={mod.title} mod={{ ...mod, pos: { x: COL[i % 3], y: Math.floor(i / 3) * ROW[1] } }} eventSlug={event.slug} />
               ))}
             </div>
           </div>

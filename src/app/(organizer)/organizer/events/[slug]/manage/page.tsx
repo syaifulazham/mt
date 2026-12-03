@@ -7,6 +7,7 @@ import { EventManageClient } from "@/components/organizer/events/EventManageClie
 import { eventHasWebcraft } from "@/lib/webcraftJudging";
 import { eventHasCsi } from "@/lib/csiMonitor";
 import { eventHasQuizzly } from "@/lib/quizzlyMonitor";
+import { eventHasArena } from "@/lib/arena-score-sync";
 
 export const metadata: Metadata = { title: "Urus Acara" };
 
@@ -22,7 +23,7 @@ export default async function EventManagePage({
 
   // The WebCraft check is keyed by slug so it runs alongside the event lookup
   // rather than after it — the canvas costs no extra round trip.
-  const [event, hasWebcraft, hasCsi, hasQuizzly] = await Promise.all([
+  const [event, hasWebcraft, hasCsi, hasQuizzly, hasFc1, hasDrone] = await Promise.all([
     db.event.findUnique({
       where: { slug },
       select: { id: true, name: true, slug: true, scope: true, status: true, startDate: true, endDate: true, allowInternational: true },
@@ -30,13 +31,15 @@ export default async function EventManagePage({
     eventHasWebcraft(slug),
     eventHasCsi(slug),
     eventHasQuizzly(slug),
+    eventHasArena("fc1", slug),
+    eventHasArena("drone", slug),
   ]);
 
   if (!event) redirect("/organizer/events");
 
   return (
     <OrganizerShell userName={session.name} role={session.role}>
-      <EventManageClient event={event} role={session.role} hasWebcraft={hasWebcraft} hasCsi={hasCsi} hasQuizzly={hasQuizzly} />
+      <EventManageClient event={event} role={session.role} hasWebcraft={hasWebcraft} hasCsi={hasCsi} hasQuizzly={hasQuizzly} hasFc1={hasFc1} hasDrone={hasDrone} />
     </OrganizerShell>
   );
 }

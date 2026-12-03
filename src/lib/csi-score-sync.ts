@@ -1,10 +1,13 @@
-import { randomBytes, randomInt } from "crypto";
 import { db } from "@/lib/db";
 import {
   csiListCaseResults, csiListCompetitionCases, csiListCompetitionRegistrations, toCsiUserId, type CsiResult,
 } from "@/lib/eptim-csi";
-import { contingentStateId, judgingLocked, taskLockMap, teamLocked } from "@/lib/judgingStatus";
-import { csiTemplateMapping, type CsiCaseInfo, type CsiTemplateCriterion } from "@/lib/csi-score-template";
+import { CSI_LABELS, type CsiCaseInfo } from "@/lib/csi-score-template";
+import {
+  WRITE_ROLES, criterionValues, effectiveTemplateId as sharedEffectiveTemplateId, findSyncTask as sharedFindSyncTask,
+  judgingSyncBlocked, loadSyncTask, prepareSyncTask as sharedPrepareSyncTask, templatesWithFit as sharedTemplatesWithFit,
+  writeSyncScores, type ItemResult, type OnlineSyncSummary,
+} from "@/lib/online-score-sync";
 
 /**
  * Copying an event-competition's Eptim CSI results into judging scores, so they
@@ -23,11 +26,7 @@ import { csiTemplateMapping, type CsiCaseInfo, type CsiTemplateCriterion } from 
  */
 
 export const SYNC_LABEL = "Selaraskan Eptim CSI";
-export const WRITE_ROLES = ["SUPER_ADMIN", "ADMIN"];
-
-const CRITERIA_SELECT = {
-  id: true, name: true, type: true, order: true, minScore: true, maxScore: true, maxTime: true,
-} as const;
+export { WRITE_ROLES };
 
 /** The event-competition and its configured cases, with max scores from CSI where it answers. */
 export async function loadCsiCompetition(eventId: string, ecId: string) {
@@ -66,72 +65,24 @@ export async function loadCsiCompetition(eventId: string, ecId: string) {
 export type CsiCompetitionCtx = NonNullable<Awaited<ReturnType<typeof loadCsiCompetition>>>;
 
 /** Every template with why it can't hold the CSI results (null = it can). */
-export async function templatesWithFit(cases: CsiCaseInfo[]) {
-  const templates = await db.judgingTemplate.findMany({
-    select: { id: true, name: true, code: true, description: true, criterions: { select: CRITERIA_SELECT } },
-    orderBy: { name: "asc" },
-  });
-  return templates.map(t => {
-    const m = csiTemplateMapping(t.criterions, cases);
-    return { ...t, fit: m.ok ? null : m.reason, mapping: m };
-  });
-}
+export const templatesWithFit = (cases: CsiCaseInfo[]) => sharedTemplatesWithFit(cases, CSI_LABELS);
 
 /** The competition's sync task, if any. */
-export function findSyncTask(ecId: string) {
-  return db.judgingTask.findFirst({
-    where: { eventCompetitionId: ecId, label: SYNC_LABEL },
-    select: {
-      id: true, label: true, status: true, completedAt: true, updatedAt: true, judgingTemplateId: true,
-      judgingTemplate: { select: { id: true, name: true, code: true } },
-      _count: { select: { scores: true } },
-    },
-    orderBy: { createdAt: "asc" },
-  });
-}
+export const findSyncTask = (ecId: string) => sharedFindSyncTask(ecId, SYNC_LABEL);
 
 /**
  * The template the sync writes with: the sync task's, while it is still
  * assigned and fits; else the first assigned template that fits.
  */
-export function effectiveTemplateId(
+export const effectiveTemplateId = (
   ctx: CsiCompetitionCtx, fits: { id: string; fit: string | null }[], syncTemplateId: string | null,
-): string | null {
-  const assigned = ctx.ec.judgingTemplates.map(t => t.judgingTemplateId);
-  const ok = new Set(fits.filter(t => !t.fit).map(t => t.id));
-  if (syncTemplateId && assigned.includes(syncTemplateId) && ok.has(syncTemplateId)) return syncTemplateId;
-  return assigned.find(id => ok.has(id)) ?? null;
-}
+) => sharedEffectiveTemplateId(ctx.ec, fits, syncTemplateId);
 
-const PASSCODE_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+/** Make the sync task use `templateId` (see src/lib/online-score-sync.ts). */
+export const prepareSyncTask = (ctx: CsiCompetitionCtx, templateId: string) =>
+  sharedPrepareSyncTask(ctx.ec.id, templateId, SYNC_LABEL);
 
-/**
- * Make the sync task use `templateId` (assigned to the competition and fitting):
- * created on first use; switching template drops the old template's synced
- * scores, which the next sync writes again on the new one.
- */
-export async function prepareSyncTask(ctx: CsiCompetitionCtx, templateId: string) {
-  const existing = await findSyncTask(ctx.ec.id);
-  if (existing?.judgingTemplateId === templateId) return { task: existing, created: false, cleared: 0 };
-  if (existing) {
-    const [del] = await db.$transaction([
-      db.judgingScore.deleteMany({ where: { judgingTaskId: existing.id } }),
-      db.judgingTask.update({ where: { id: existing.id }, data: { judgingTemplateId: templateId } }),
-    ]);
-    return { task: await findSyncTask(ctx.ec.id), created: false, cleared: del.count };
-  }
-  let routeSlug = randomBytes(10).toString("hex");
-  while (await db.judgingTask.findUnique({ where: { routeSlug } })) routeSlug = randomBytes(10).toString("hex");
-  await db.judgingTask.create({
-    data: {
-      eventCompetitionId: ctx.ec.id, judgingTemplateId: templateId, routeSlug, label: SYNC_LABEL,
-      passcode: Array.from({ length: 6 }, () => PASSCODE_CHARS[randomInt(PASSCODE_CHARS.length)]).join(""),
-    },
-  });
-  return { task: await findSyncTask(ctx.ec.id), created: true, cleared: 0 };
-}
-
-type Pick_ = { score: number; seconds: number | null };
+type Pick_ = ItemResult;
 
 /** The run whose score counts: the ranked run when completed, else the latest completed. */
 function countedRun(runs: CsiResult[]): Pick_ | null {
@@ -143,32 +94,12 @@ function countedRun(runs: CsiResult[]): Pick_ | null {
   return { score: run.score!, seconds };
 }
 
-export type CsiSyncSummary = {
-  template: { id: string; name: string; code: string };
-  taskId: string;
-  cases: { id: string; title: string; registered: number; scored: number }[];
-  teamsInCompetition: number;
-  teamsRegistered: number;
-  teamsScored: number;
-  created: number; updated: number; unchanged: number; cleared: number;
-  /** Registered teams with no completed run yet. */
-  noResult: { teamId: string; teamName: string; contingentName: string }[];
-  /** Teams whose state (or the task, for their state) is locked — left as they were. */
-  locked: { teamId: string; teamName: string; contingentName: string; message: string | null }[];
-  /** CSI players on this competition's cases that are not a team of this event-competition. */
-  unmatched: { userId: string; alias: string | null; cases: string[]; reason: "other" | "unknown" }[];
-  syncedAt: string;
-};
+export type CsiSyncSummary = OnlineSyncSummary;
 
 /** Sync every result of the competition's configured cases into the sync task. */
 export async function syncCsiResults(ctx: CsiCompetitionCtx, taskId: string): Promise<CsiSyncSummary> {
   const { ec, cases } = ctx;
-  const task = await db.judgingTask.findUniqueOrThrow({
-    where: { id: taskId },
-    select: { id: true, completedAt: true, judgingTemplate: { select: { id: true, name: true, code: true, criterions: { select: CRITERIA_SELECT } } } },
-  });
-  const mapping = csiTemplateMapping(task.judgingTemplate.criterions as CsiTemplateCriterion[], cases);
-  if (!mapping.ok) throw Object.assign(new Error(`Templat tidak sesuai: ${mapping.reason}`), { status: 409 });
+  const { task, mapping } = await loadSyncTask(taskId, cases, CSI_LABELS);
 
   const teams = await db.team.findMany({
     where: { competitionId: ec.competitionId, teamEvents: { some: { eventId: ec.eventId } } },
@@ -217,66 +148,11 @@ export async function syncCsiResults(ctx: CsiCompetitionCtx, taskId: string): Pr
     }
   });
 
-  // Desired score per (team, criterion); null = clear.
-  type Val = { score: number | null; timeSeconds: number | null };
-  const desired = new Map<string, Map<string, Val>>(); // teamId → criterionId → value
-  for (const [userId, perCase] of counted) {
-    const team = byUser.get(userId)!;
-    const vals = new Map<string, Val>();
-    const runs = [...perCase.values()];
-    for (const c of mapping.criteria) {
-      if (!c.id) continue;
-      if (c.source.kind === "case") {
-        const p = perCase.get(c.source.caseId);
-        if (p) vals.set(c.id, { score: p.score, timeSeconds: null });
-      } else if (c.source.kind === "total") {
-        vals.set(c.id, { score: runs.reduce((s, p) => s + p.score, 0), timeSeconds: null });
-      } else if (runs.every(p => p.seconds != null)) {
-        vals.set(c.id, { score: null, timeSeconds: runs.reduce((s, p) => s + p.seconds!, 0) });
-      }
-    }
-    desired.set(team.id, vals);
-  }
+  // Desired score per (team, criterion); absent = clear.
+  const desired = new Map<string, ReturnType<typeof criterionValues>>(); // teamId → criterionId → value
+  for (const [userId, perCase] of counted) desired.set(byUser.get(userId)!.id, criterionValues(mapping, perCase));
 
-  const locks = await taskLockMap("event", task, ec.id, ec.judgingStatus);
-  const lockedTeams = new Map<string, string | null>();
-  for (const t of teams) {
-    const l = teamLocked(locks, contingentStateId(t.contingent));
-    if (l.locked) lockedTeams.set(t.id, l.message);
-  }
-
-  const existing = await db.judgingScore.findMany({
-    where: { judgingTaskId: task.id },
-    select: { id: true, teamId: true, criterionId: true, score: true, timeSeconds: true },
-  });
-  const criterionIds = new Set(mapping.criteria.map(c => c.id));
-  const creates: { judgingTaskId: string; teamId: string; criterionId: string; score: number | null; timeSeconds: number | null }[] = [];
-  const updates: { id: string; v: Val }[] = [];
-  const deletes: string[] = [];
-  let unchanged = 0;
-  const seen = new Set<string>();
-  for (const s of existing) {
-    if (lockedTeams.has(s.teamId)) continue;
-    seen.add(`${s.teamId}|${s.criterionId}`);
-    const want = criterionIds.has(s.criterionId) ? desired.get(s.teamId)?.get(s.criterionId) : undefined;
-    if (!want) deletes.push(s.id);
-    else if (want.score === s.score && want.timeSeconds === s.timeSeconds) unchanged++;
-    else updates.push({ id: s.id, v: want });
-  }
-  for (const [teamId, vals] of desired) {
-    if (lockedTeams.has(teamId)) continue;
-    for (const [criterionId, v] of vals)
-      if (!seen.has(`${teamId}|${criterionId}`)) creates.push({ judgingTaskId: task.id, teamId, criterionId, ...v });
-  }
-
-  const ops = [
-    ...(deletes.length ? [db.judgingScore.deleteMany({ where: { id: { in: deletes } } })] : []),
-    ...(creates.length ? [db.judgingScore.createMany({ data: creates, skipDuplicates: true })] : []),
-    ...updates.map(u => db.judgingScore.update({ where: { id: u.id }, data: u.v })),
-  ];
-  for (let i = 0; i < ops.length; i += 500) await db.$transaction(ops.slice(i, i + 500));
-  // Mark the task touched, so "last synced" shows even when nothing changed.
-  await db.judgingTask.update({ where: { id: task.id }, data: { updatedAt: new Date() } });
+  const w = await writeSyncScores({ ec, task, mapping, teams, desired });
 
   // Players that are another event/competition's team vs unknown to MT.
   const strangerIds = [...strangers.keys()];
@@ -295,18 +171,17 @@ export async function syncCsiResults(ctx: CsiCompetitionCtx, taskId: string): Pr
   return {
     template: { id: task.judgingTemplate.id, name: task.judgingTemplate.name, code: task.judgingTemplate.code },
     taskId: task.id,
-    cases: cases.map(c => ({
+    items: cases.map(c => ({
       id: c.id, title: c.title,
       registered: [...registered.values()].filter(s => s.has(c.id)).length,
       scored: [...counted.values()].filter(m => m.has(c.id)).length,
     })),
     teamsInCompetition: teams.length,
     teamsRegistered: regTeams.length,
-    teamsScored: [...desired.keys()].filter(id => !lockedTeams.has(id)).length,
-    created: creates.length, updated: updates.length, unchanged, cleared: deletes.length,
+    teamsScored: [...desired.keys()].filter(id => !w.lockedTeams.has(id)).length,
+    created: w.created, updated: w.updated, unchanged: w.unchanged, cleared: w.cleared,
     noResult: regTeams.filter(t => !desired.has(t.id)).map(lite).sort((a, b) => a.teamName.localeCompare(b.teamName)),
-    locked: teams.filter(t => lockedTeams.has(t.id) && (desired.has(t.id) || existing.some(s => s.teamId === t.id)))
-      .map(t => ({ ...lite(t), message: lockedTeams.get(t.id) ?? null })),
+    locked: teams.filter(t => w.lockedTouched(t.id)).map(t => ({ ...lite(t), message: w.lockedTeams.get(t.id) ?? null })),
     unmatched: strangerIds
       .map(u => ({ userId: u, alias: strangers.get(u)!.alias, cases: [...strangers.get(u)!.cases], reason: known.has(u) ? "other" as const : "unknown" as const }))
       .sort((a, b) => a.reason.localeCompare(b.reason) || (a.alias ?? a.userId).localeCompare(b.alias ?? b.userId)),
@@ -318,7 +193,5 @@ export async function syncCsiResults(ctx: CsiCompetitionCtx, taskId: string): Pr
 export function syncBlocked(ctx: CsiCompetitionCtx): { error: string; message: string; status: number } | null {
   if (!ctx.ec.eptimCsiCompetitionId) return { error: "NOT_CSI", message: "Pertandingan ini tidak dipautkan ke Eptim CSI.", status: 400 };
   if (ctx.cases.length === 0) return { error: "NO_CASES", message: "Tiada kes CSI dipilih untuk pertandingan ini.", status: 409 };
-  if (ctx.ec.judgingMethod !== "SCORE") return { error: "NOT_SCORE_METHOD", message: "Kaedah penghakiman pertandingan ini bukan Skor (templat).", status: 409 };
-  if (judgingLocked(ctx.ec.judgingStatus)) return { error: "JUDGING_LOCKED", message: "Penghakiman telah diumumkan selesai dan dikunci; buka semula untuk menyelaraskan.", status: 423 };
-  return null;
+  return judgingSyncBlocked(ctx.ec);
 }

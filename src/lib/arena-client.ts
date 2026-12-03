@@ -42,6 +42,34 @@ export type ArenaAttempts = {
   best_attempt: { score: number; max_score: number; elapsed_seconds: number; completed_at: string } | null;
 };
 
+/** One player's result on one challenge, from GET /scores?challenge_id=. */
+export type ArenaChallengeScore = {
+  userUuid: string;
+  userid: string | null;
+  fullName: string | null;
+  sectorId: string | null;
+  /** Best completed (scored) run; null = never completed. */
+  bestScore: number | null;
+  maxScore: number | null;
+  elapsedSeconds: number | null;
+  completedAt: string | null;
+  attemptCount: number;
+  /** FC-1 only: outcome of the latest run of any kind. */
+  lastOutcome: string | null;
+  lastAttemptedAt: string | null;
+};
+
+type RawScorePlayer = {
+  user_id: string; userid?: string | null; full_name?: string | null; sector_custom_id?: string | null;
+  attempt_count?: number;
+  challenges?: {
+    challenge_id: string; best_score?: number | null; max_score?: number | null;
+    best_elapsed_seconds?: number | null; elapsed_seconds?: number | null;
+    best_completed_at?: string | null; completed_at?: string | null;
+    attempt_count?: number; last_outcome?: string | null; last_attempted_at?: string | null;
+  }[];
+};
+
 export type ArenaClientConfig = {
   label: string;      // "Eptim FC-1" — used in error messages
   baseUrl: string;
@@ -242,6 +270,43 @@ export function createArenaClient(config: ArenaClientConfig) {
       req<{ userid: string; user_id: string; registrations: Omit<ArenaRegistration, "user_id" | "userid" | "full_name">[] }>(
         `/users/${encodeURIComponent(userid)}/registrations`,
       ),
+
+    /**
+     * Every player's result on one challenge (GET /scores?challenge_id=, all
+     * pages): players with at least one run, normalised over the two partners'
+     * shapes (FC-1: best_elapsed_seconds / best_completed_at / last_outcome;
+     * Drone: elapsed_seconds / completed_at, completed challenges only).
+     * `limit` caps the players asked for (one page) — e.g. 1 to read a max score.
+     */
+    async challengeScores(challengeId: string, opts: { limit?: number } = {}): Promise<ArenaChallengeScore[]> {
+      const PAGE = Math.min(opts.limit ?? 1000, 1000);
+      const out: ArenaChallengeScore[] = [];
+      for (let offset = 0, guard = 0; guard < 100; guard++) {
+        const page = await req<{ total?: number; players?: RawScorePlayer[] }>(
+          `/scores?challenge_id=${encodeURIComponent(challengeId)}&limit=${PAGE}&offset=${offset}`,
+        );
+        const players = page.players ?? [];
+        for (const p of players) {
+          const c = (p.challenges ?? []).find(x => x.challenge_id === challengeId);
+          out.push({
+            userUuid: p.user_id,
+            userid: p.userid ?? null,
+            fullName: p.full_name ?? null,
+            sectorId: p.sector_custom_id ?? null,
+            bestScore: c?.best_score ?? null,
+            maxScore: c?.max_score ?? null,
+            elapsedSeconds: c?.best_elapsed_seconds ?? c?.elapsed_seconds ?? null,
+            completedAt: c?.best_completed_at ?? c?.completed_at ?? null,
+            attemptCount: c?.attempt_count ?? p.attempt_count ?? 0,
+            lastOutcome: c?.last_outcome ?? null,
+            lastAttemptedAt: c?.last_attempted_at ?? null,
+          });
+        }
+        offset += players.length;
+        if (opts.limit || players.length === 0 || (page.total != null && offset >= page.total)) break;
+      }
+      return out;
+    },
 
     errorMessage(err: { status?: number; message?: string }): string {
       if (err.status === 401) return `Kunci API ${label} ditolak atau tamat tempoh (${env.apiKey}). Hubungi pentadbir.`;

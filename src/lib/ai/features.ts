@@ -13,6 +13,8 @@ export const AI_FEATURES = {
   "judging-template-helper":   { label: "Judging template AI helper (event)", area: "Event" },
   "webcraft-judging":          { label: "Webcraft AI judging", area: "Event" },
   "csi-results-suggest":       { label: "CSI results suggestion", area: "Event" },
+  "fc1-results-suggest":       { label: "FC-1 results suggestion", area: "Event" },
+  "drone-results-suggest":     { label: "Drone results suggestion", area: "Event" },
   "duel-scorecard":            { label: "Duel scorecard AI", area: "Event" },
   "attendance-distance-table": { label: "Attendance distance table", area: "Event" },
   "international-bulk":        { label: "International bulk import", area: "Event" },
