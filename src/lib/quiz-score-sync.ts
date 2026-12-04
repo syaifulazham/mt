@@ -24,6 +24,13 @@ import { quizCriterionValue, quizTemplateMapping, type QuizTemplateCriterion } f
  */
 
 export const SYNC_LABEL = "Selaraskan Asia Spark Quizzes";
+/**
+ * Task holding marks from the physical (on-site) quiz, entered from the
+ * organizer's results sheet. A team with scores there is left alone by the
+ * sync: its physical marks are its result, and a Quizzly attempt must neither
+ * add to them nor, by its absence, clear anything.
+ */
+export const PHYSICAL_LABEL = "Markah Fizikal Asia Spark";
 export const WRITE_ROLES = ["SUPER_ADMIN", "ADMIN"];
 
 const CRITERIA_SELECT = {
@@ -199,6 +206,11 @@ export async function syncQuizResults(ctx: QuizCompetitionCtx, taskId: string): 
     const l = teamLocked(locks, contingentStateId(t.contingent));
     if (l.locked) lockedTeams.set(t.id, l.message);
   }
+  const physical = await db.judgingScore.findMany({
+    where: { judgingTask: { eventCompetitionId: ec.id, label: PHYSICAL_LABEL } },
+    select: { teamId: true }, distinct: ["teamId"],
+  });
+  for (const { teamId } of physical) if (!lockedTeams.has(teamId)) lockedTeams.set(teamId, `Markah fizikal (tugas "${PHYSICAL_LABEL}")`);
 
   const existing = await db.judgingScore.findMany({
     where: { judgingTaskId: task.id },
