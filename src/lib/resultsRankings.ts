@@ -43,6 +43,8 @@ export interface RankingEntry {
   bestTime: number | null;
   /** Duel competitions: the team's final position in its bracket (ranks follow it, not the total). */
   order?: number | null;
+  /** Fixed placing set by the organizers (EventCompetition.fixedPlacings): ranks follow it, ahead of the scores. */
+  pin?: number | null;
   /** A merged state team's members carry their own contingent (certificates print it). */
   members: { id: string; name: string; contingentId?: string; contingentName?: string }[];
   /** Set for a merged state team ("JOHOR A"): its registered teams. */
@@ -78,6 +80,17 @@ export interface CompetitionResult {
   judgingMethod: string;
   /** Ranked within each class grade (Pertandingan → Kedudukan ikut darjah); entries carry `grade`. `rank` stays the overall one — group with groupByGrade. */
   rankByGrade: boolean;
+}
+
+/** EventCompetition.fixedPlacings ([{ teamId, position }]) as teamId → position; anything malformed is ignored. */
+export function parseFixedPlacings(json: unknown): Map<string, number> {
+  const out = new Map<string, number>();
+  if (!Array.isArray(json)) return out;
+  for (const p of json) {
+    const { teamId, position } = (p ?? {}) as { teamId?: unknown; position?: unknown };
+    if (typeof teamId === "string" && typeof position === "number" && Number.isInteger(position) && position >= 1) out.set(teamId, position);
+  }
+  return out;
 }
 
 type Agg = { totalScore: number; bestTime: number | null };
@@ -246,6 +259,10 @@ export async function computeCompetitionResults(
         for (const s of task.scores) addScore(scoreMap, s.teamId, s.score, s.timeSeconds);
     }
 
+    // Placings fixed by the organizers: those teams are ranked even without a score.
+    const pinOf = parseFixedPlacings(ec.fixedPlacings);
+    for (const teamId of pinOf.keys()) if (!scoreMap.has(teamId)) scoreMap.set(teamId, { totalScore: 0, bestTime: null });
+
     // Merged state teams rank once, under the lead's id and the merge's name.
     const merges = mergeMap.get(ec.id);
     const hidden = hiddenMembers(merges), leads = mergeByLead(merges);
@@ -287,6 +304,7 @@ export async function computeCompetitionResults(
             totalScore: agg.totalScore,
             bestTime: agg.bestTime,
             order: orderOf.get(team.id) ?? null,
+            pin: pinOf.get(team.id) ?? null,
             members: parts.flatMap(t => t.members.map(m => ({
               id: m.participant.id, name: m.participant.name, contingentId: t.contingent.id, contingentName: t.contingent.name,
             }))),
@@ -300,6 +318,7 @@ export async function computeCompetitionResults(
           totalScore: agg.totalScore,
           bestTime: agg.bestTime,
           order: orderOf.get(team.id) ?? null,
+          pin: pinOf.get(team.id) ?? null,
           members: team.members.map(m => ({ id: m.participant.id, name: m.participant.name })),
         };
       }), mode),

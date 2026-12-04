@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { compareScoreTime, parseSharedRankMode, withSharedRanks } from "@/lib/sharedRank";
-import { computeCompetitionResults } from "@/lib/resultsRankings";
+import { computeCompetitionResults, parseFixedPlacings } from "@/lib/resultsRankings";
 import { redirect } from "next/navigation";
 import { getOrganizerSession } from "@/lib/auth/session";
 import { OrganizerShell } from "@/components/organizer/OrganizerShell";
@@ -32,7 +32,7 @@ export default async function EventResultsPage({ params }: { params: Promise<{ s
         select: {
           id: true,
           judgingStatus: true, judgingVerifiedAt: true, judgingVerifiedBy: true,
-          resultScope: true, judgingMethod: true, duelConfig: true, splitLabel: true, rankByGrade: true,
+          resultScope: true, judgingMethod: true, duelConfig: true, splitLabel: true, rankByGrade: true, fixedPlacings: true,
           competition: {
             select: {
               id: true,
@@ -166,6 +166,9 @@ export default async function EventResultsPage({ params }: { params: Promise<{ s
         scoreMap.set(s.teamId, cur);
       }
     }
+    // Placings fixed by the organizers: those teams are ranked even without a score.
+    const pinOf = parseFixedPlacings(ec.fixedPlacings);
+    for (const teamId of pinOf.keys()) if (!hidden.has(teamId) && !scoreMap.has(teamId)) scoreMap.set(teamId, { total: 0, minTime: null });
 
     if (scoreMap.size === 0) {
       competitionRankings.push({
@@ -207,7 +210,7 @@ export default async function EventResultsPage({ params }: { params: Promise<{ s
     type TeamWithScore = {
       teamId: string; teamName: string;
       contingentName: string; contingentLogo: string | null;
-      totalScore: number; bestTime: number | null;
+      totalScore: number; bestTime: number | null; pin: number | null;
       effectiveStateId: string | null;
       selected: boolean;
     };
@@ -226,12 +229,19 @@ export default async function EventResultsPage({ params }: { params: Promise<{ s
         contingentLogo: t.contingent.logoUrl,
         totalScore: agg.total,
         bestTime: agg.minTime,
+        pin: pinOf.get(t.id) ?? null,
         effectiveStateId: sid,
         selected: selectedMap.get(t.id) ?? false,
       };
     });
 
-    function compareScore(a: { totalScore: number; bestTime: number | null }, b: { totalScore: number; bestTime: number | null }) {
+    function compareScore(a: { totalScore: number; bestTime: number | null; pin?: number | null }, b: { totalScore: number; bestTime: number | null; pin?: number | null }) {
+      // A fixed placing comes first: pinned teams by position, then everyone by score.
+      if (a.pin != null || b.pin != null) {
+        if (a.pin == null) return 1;
+        if (b.pin == null) return -1;
+        if (a.pin !== b.pin) return a.pin - b.pin;
+      }
       if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
       if (a.bestTime != null && b.bestTime != null) return a.bestTime - b.bestTime;
       if (a.bestTime != null) return -1;

@@ -727,6 +727,10 @@ model EventCompetition {
   /// and the certificate generator ("ikut konfigurasi"). src/lib/class-grade.ts
   rankByGrade             Boolean   @default(false)
   duelConfig              Json? // { perSession, advance, arenas, durationSec, breakSec }
+  /// Placings fixed by the organizers ([{ teamId, position }]): those teams take
+  /// these places (within their class grade when rankByGrade) ahead of everyone
+  /// ranked by score. src/lib/resultsRankings.ts
+  fixedPlacings           Json?
   // Results ranked "NATIONAL" (one list) or "STATE" (per state); null = event scope default (src/lib/resultScope.ts)
   resultScope             String?
   // Judging setup (method, templates, duel config, result scope) frozen while set

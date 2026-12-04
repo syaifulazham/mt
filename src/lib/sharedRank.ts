@@ -23,8 +23,8 @@ export const isRanked = (rank: number | null | undefined): rank is number =>
 
 /** No score to place on: total 0 (or below), no best time and no duel order. */
 export function isUnscored(entry: unknown): boolean {
-  const e = entry as { totalScore?: unknown; bestTime?: unknown; order?: unknown };
-  return typeof e.totalScore === "number" && e.totalScore <= 0 && e.bestTime == null && e.order == null;
+  const e = entry as { totalScore?: unknown; bestTime?: unknown; order?: unknown; pin?: unknown };
+  return typeof e.totalScore === "number" && e.totalScore <= 0 && e.bestTime == null && e.order == null && e.pin == null;
 }
 
 /**
@@ -60,11 +60,18 @@ export function withSharedRanks<T>(
  * Higher total first; ties go to the best (lowest) time, no time last.
  * Entries that carry an `order` (a duel's final position, decided by its own
  * tie-breaks) are compared by it instead: lower first, equal = shared rank.
+ * A fixed placing (`pin`, set by the organizers) comes before all of that:
+ * pinned entries first, by their position; then everyone else.
  */
 export function compareScoreTime(
-  a: { totalScore: number; bestTime: number | null; order?: number | null },
-  b: { totalScore: number; bestTime: number | null; order?: number | null },
+  a: { totalScore: number; bestTime: number | null; order?: number | null; pin?: number | null },
+  b: { totalScore: number; bestTime: number | null; order?: number | null; pin?: number | null },
 ): number {
+  if (a.pin != null || b.pin != null) {
+    if (a.pin == null) return 1;
+    if (b.pin == null) return -1;
+    if (a.pin !== b.pin) return a.pin - b.pin;
+  }
   if (a.order != null && b.order != null) return a.order - b.order;
   if (b.totalScore !== a.totalScore) return b.totalScore - a.totalScore;
   if (a.bestTime === null && b.bestTime === null) return 0;
