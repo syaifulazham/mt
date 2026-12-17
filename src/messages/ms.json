@@ -28,6 +28,7 @@
     "colName": "Nama",
     "colClass": "Kelas",
     "colContingent": "Kontinjen",
+    "colTrainer": "Jurulatih",
     "colRegistered": "Didaftarkan",
     "colStatus": "Status",
     "acceptance": {
@@ -65,6 +66,23 @@
         "submitted": "Selesai",
         "voided": "Dibatalkan"
       }
+    },
+    "trainers": {
+      "assign": "+ Tetapkan",
+      "none": "Tiada jurulatih",
+      "assignOne": "Tetapkan",
+      "remove": "Buang",
+      "done": "Selesai",
+      "dialogTitle": "Jurulatih peserta",
+      "noTrainers": "Belum ada jurulatih didaftarkan untuk kontinjen ini.",
+      "addTrainers": "Tambah jurulatih",
+      "bulkButton": "Jurulatih",
+      "bulkTitle": "Tetapkan jurulatih untuk pertandingan ini",
+      "bulkHint": "terpakai kepada semua peserta kontinjen jurulatih tersebut dalam pertandingan ini. Sijil Pencapaian Jurulatih mengikut pautan ini.",
+      "linkedCount": "{linked}/{total} peserta",
+      "assignAll": "Tetapkan semua",
+      "removeAll": "Buang semua",
+      "confirmRemoveAll": "Buang jurulatih ini daripada semua peserta kontinjen dalam pertandingan ini?"
     }
   },
   "landing": {

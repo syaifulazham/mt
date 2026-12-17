@@ -28,6 +28,7 @@
     "colName": "Name",
     "colClass": "Class",
     "colContingent": "Contingent",
+    "colTrainer": "Trainer",
     "colRegistered": "Registered",
     "colStatus": "Status",
     "acceptance": {
@@ -65,6 +66,23 @@
         "submitted": "Finished",
         "voided": "Voided"
       }
+    },
+    "trainers": {
+      "assign": "+ Assign",
+      "none": "No trainer",
+      "assignOne": "Assign",
+      "remove": "Remove",
+      "done": "Done",
+      "dialogTitle": "Participant's trainers",
+      "noTrainers": "No trainers registered for this contingent yet.",
+      "addTrainers": "Add trainers",
+      "bulkButton": "Trainers",
+      "bulkTitle": "Set trainers for this competition",
+      "bulkHint": "applies to every participant of the trainer's contingent in this competition. Trainer achievement certificates follow these links.",
+      "linkedCount": "{linked}/{total} participants",
+      "assignAll": "Assign all",
+      "removeAll": "Remove all",
+      "confirmRemoveAll": "Remove this trainer from every participant of the contingent in this competition?"
     }
   },
   "landing": {

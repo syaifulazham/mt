@@ -7,6 +7,7 @@ import { ShowAllCompetitionsToggle } from "@/components/manager/ShowAllCompetiti
 import {
   QuizzlyProgressProvider, QuizzlyProgressCell, QuizzlySummary, QuizzlyTokenCell,
 } from "@/components/manager/IndividualsQuizzlyProgress";
+import { CompetitionTrainerBulk, IndividualTrainerCell, type TrainerOption } from "@/components/manager/IndividualTrainers";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = { title: "Individual" };
@@ -94,8 +95,11 @@ export default async function ManagerIndividualsPage({
           createdAt:  true,
           team: {
             select: {
+              id:            true,
               competitionId: true,
+              contingentId:  true,
               contingent: { select: { name: true } },
+              trainers:   { select: { trainer: { select: { id: true, name: true } } }, orderBy: { createdAt: "asc" } },
               members: {
                 select: { participant: { select: { id: true, name: true, classGrade: true } } },
               },
@@ -106,6 +110,16 @@ export default async function ManagerIndividualsPage({
     },
     orderBy: { startDate: "asc" },
   });
+
+  // Trainers a manager can link to an entry (Pencapaian Jurulatih certificates
+  // follow these links). An individual entry is a one-person team, so its
+  // trainers are ordinary team_trainers rows.
+  const contingentName = new Map(contingents.map((c) => [c.id, c.name]));
+  const trainers: TrainerOption[] = contingentIds.length === 0 ? [] : (await db.trainer.findMany({
+    where:   { contingentId: { in: contingentIds } },
+    select:  { id: true, name: true, phoneNumber: true, contingentId: true },
+    orderBy: { name: "asc" },
+  })).map((tr) => ({ ...tr, contingentName: contingentName.get(tr.contingentId) ?? "" }));
 
   // Same location rule as the manager Events API: STATE/ZONE events are only
   // shown to contingents in that state/zone — unless the contingent already has
@@ -134,8 +148,11 @@ export default async function ManagerIndividualsPage({
         entries: e.teamEvents
           .filter((te) => te.team.competitionId === competition.id)
           .flatMap((te) => te.team.members.map((m) => ({
-            participant: m.participant,
-            contingent:  te.team.contingent.name,
+            participant:  m.participant,
+            teamId:       te.team.id,
+            contingentId: te.team.contingentId,
+            trainers:     te.team.trainers.map((tt) => tt.trainer),
+            contingent:   te.team.contingent.name,
             acceptance:  te.acceptance,
             createdAt:   te.createdAt,
           })))
@@ -209,7 +226,17 @@ export default async function ManagerIndividualsPage({
                       <span className="font-mono text-xs text-zinc-400 mr-1.5">{comp.code}</span>
                       {comp.name}
                     </h3>
-                    <span className="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">
+                    <span className="shrink-0 flex items-center gap-2 text-xs text-zinc-500 dark:text-zinc-400">
+                      {comp.entries.length > 0 && (
+                        <CompetitionTrainerBulk
+                          eventId={event.id}
+                          competitionId={comp.id}
+                          competitionLabel={`${comp.code} ${comp.name}`}
+                          entries={comp.entries.map((e) => ({ contingentId: e.contingentId, trainerIds: e.trainers.map((tr) => tr.id) }))}
+                          trainers={trainers}
+                          showContingent={showContingent}
+                        />
+                      )}
                       {t("registered", { count: comp.entries.length })}
                     </span>
                   </div>
@@ -225,12 +252,13 @@ export default async function ManagerIndividualsPage({
                     <div className="overflow-x-auto">
                       {/* Fixed layout + identical column widths, so every table on the page
                           lines up regardless of its own contents. Name takes the rest. */}
-                      <table className={`w-full ${comp.quizzly ? "min-w-[56rem]" : "min-w-[40rem]"} table-fixed text-sm`}>
+                      <table className={`w-full ${comp.quizzly ? "min-w-[66rem]" : "min-w-[50rem]"} table-fixed text-sm`}>
                         <colgroup>
                           <col className="w-10" />
                           <col />
                           <col className="w-36" />
                           {showContingent && <col className="w-56" />}
+                          <col className="w-44" />
                           <col className="w-36" />
                           <col className="w-28" />
                           {comp.quizzly && <col className="w-36" />}
@@ -242,6 +270,7 @@ export default async function ManagerIndividualsPage({
                             <th className="py-1.5 pr-3 font-medium">{t("colName")}</th>
                             <th className="py-1.5 pr-3 font-medium">{t("colClass")}</th>
                             {showContingent && <th className="py-1.5 pr-3 font-medium">{t("colContingent")}</th>}
+                            <th className="py-1.5 pr-3 font-medium">{t("colTrainer")}</th>
                             <th className="py-1.5 pr-3 font-medium">{t("colRegistered")}</th>
                             <th className={`py-1.5 font-medium ${comp.quizzly ? "pr-3" : ""}`}>{t("colStatus")}</th>
                             {comp.quizzly && <th className="py-1.5 pr-3 font-medium">{t("quizzly.colToken")}</th>}
@@ -255,6 +284,15 @@ export default async function ManagerIndividualsPage({
                               <td className="py-1.5 pr-3 font-medium truncate" title={entry.participant.name}>{entry.participant.name}</td>
                               <td className="py-1.5 pr-3 text-xs truncate">{entry.participant.classGrade ?? "—"}</td>
                               {showContingent && <td className="py-1.5 pr-3 text-xs truncate" title={entry.contingent}>{entry.contingent}</td>}
+                              <td className="py-1.5 pr-3">
+                                <IndividualTrainerCell
+                                  teamId={entry.teamId}
+                                  participantName={entry.participant.name}
+                                  contingentId={entry.contingentId}
+                                  assigned={entry.trainers}
+                                  trainers={trainers}
+                                />
+                              </td>
                               <td className="py-1.5 pr-3 text-xs text-zinc-500">{fmt(entry.createdAt)}</td>
                               <td className={`py-1.5 ${comp.quizzly ? "pr-3" : ""}`}>
                                 <span className={`inline-block rounded-full border px-2 py-px text-[11px] ${ACCEPTANCE_STYLE[entry.acceptance] ?? ACCEPTANCE_STYLE.HOLD}`}>
