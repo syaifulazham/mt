@@ -24,7 +24,10 @@ export const responseWhere = (surveyId: string, f: ResponseFilter, q = ""): Pris
 const responseSelect = {
   id: true, respondentType: true, channel: true, submittedAt: true,
   recipient: { select: { name: true, recipientType: true, recipientId: true } },
-  answers: { select: { questionId: true, number: true, text: true, options: { select: { optionId: true } } } },
+  // Chosen options are loaded separately (see responsePage): nested under
+  // answers, Prisma matches them on the (responseId, questionId) pair, and a
+  // few thousand pairs in one IN list overflow Postgres's stack.
+  answers: { select: { questionId: true, number: true, text: true } },
 } satisfies Prisma.SurveyResponseSelect;
 
 export type ResponseRow = {
@@ -39,6 +42,13 @@ export async function responsePage(where: Prisma.SurveyResponseWhereInput, anony
     orderBy: anonymous ? [{ id: "asc" }] : [{ submittedAt: "desc" }, { id: "asc" }],
     ...page,
   });
+  const chosen = new Map<string, string[]>();
+  for (const o of rows.length === 0 ? [] : await db.surveyAnswerOption.findMany({
+    where: { responseId: { in: rows.map((r) => r.id) } }, select: { responseId: true, questionId: true, optionId: true },
+  })) {
+    const k = `${o.responseId}:${o.questionId}`;
+    chosen.set(k, [...(chosen.get(k) ?? []), o.optionId]);
+  }
   const ids = (t: string) => rows.flatMap((r) => (r.recipient?.recipientType === t ? [r.recipient.recipientId] : []));
   const [participants, managers] = await Promise.all([
     db.participant.findMany({ where: { id: { in: ids("PARTICIPANT") } }, select: { id: true, contingent: { select: { name: true } } } }),
@@ -52,6 +62,6 @@ export async function responsePage(where: Prisma.SurveyResponseWhereInput, anony
   return rows.map((r) => ({
     id: r.id, name: r.recipient?.name ?? null, contingent: r.recipient ? cont.get(r.recipient.recipientId) ?? null : null,
     respondentType: r.respondentType, channel: r.channel, submittedAt: r.submittedAt.toISOString(),
-    answers: Object.fromEntries(r.answers.map((a) => [a.questionId, { number: a.number, text: a.text, optionIds: a.options.map((o) => o.optionId) }])),
+    answers: Object.fromEntries(r.answers.map((a) => [a.questionId, { number: a.number, text: a.text, optionIds: chosen.get(`${r.id}:${a.questionId}`) ?? [] }])),
   }));
 }
