@@ -34,6 +34,8 @@ import {
   ClipboardList,
   FilePlus2,
   BarChart3,
+  Handshake,
+  MapPinned,
 } from "lucide-react";
 import type { OrganizerRole } from "@/types";
 
@@ -92,6 +94,14 @@ export const ORGANIZER_NAV: NavItem[] = [
   {
     label: "Events", href: "/organizer/events", icon: CalendarDays,
     description: "Plan and run events — competitions, attendance, walk-ins and monitoring.",
+    children: [
+      { label: "Events", href: "/organizer/events", icon: CalendarDays,
+        description: "Plan and run events — competitions, attendance, walk-ins and monitoring." },
+      { label: "Outreach", href: "/organizer/events/outreach", icon: Handshake,
+        description: "School outreach, teacher training and other programmes outside the events, with their locations." },
+      { label: "Overview", href: "/organizer/events/overview", icon: MapPinned,
+        description: "Every event and outreach programme on one map." },
+    ],
   },
   {
     label: "Judging", href: "/organizer/judging", icon: Gavel,

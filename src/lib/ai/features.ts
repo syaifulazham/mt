@@ -23,6 +23,7 @@ export const AI_FEATURES = {
   "contingent-bulk-participants": { label: "Contingent bulk participant import", area: "Organizer" },
   "event-location":            { label: "Event location lookup", area: "Organizer" },
   "school-location":           { label: "School location lookup", area: "Organizer" },
+  "outreach-location":         { label: "Outreach location lookup", area: "Organizer" },
   "mapping-enhance":           { label: "Mapping enhance", area: "Organizer" },
   "mapping-load-initial":      { label: "Mapping initial load", area: "Organizer" },
   "landing-sections":          { label: "Landing page sections", area: "Organizer" },

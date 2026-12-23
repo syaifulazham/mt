@@ -2641,3 +2641,58 @@ model SurveyAnswerOption {
   @@index([optionId])
   @@map("survey_answer_options")
 }
+
+// ─────────────────────────────────────────────────────────────────────────────
+// OUTREACH — programmes run outside the competition events (school outreach,
+// teacher training, Mini Techlympics, MOSTI events). Columns follow the
+// "OUTREACH" sheet of LIST OUTREACH 2026.xlsx (prisma/import-outreach.ts), plus
+// an address and coordinates for Events → Overview. No foreign keys.
+// ─────────────────────────────────────────────────────────────────────────────
+
+enum OutreachMode {
+  PHYSICAL // FIZIKAL
+  ONLINE
+  HYBRID
+}
+
+enum OutreachStatus {
+  IN_DISCUSSION
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+model Outreach {
+  id               String          @id @default(cuid())
+  /// Set by the sheet import: identifies the row so the import can be re-run.
+  importKey        String?         @unique
+  sheetNo          Int? // NO
+  dateText         String? // TARIKH as written ("24-27/6/2026", "TBC")
+  startDate        DateTime? // parsed from TARIKH
+  endDate          DateTime?
+  programName      String // NAMA PROGRAM
+  location         String? // LOKASI
+  outreachType     String? // JENIS OUTREACH (SCHOOL OUTREACH, TEACHERS TRAINING, ...)
+  mode             OutreachMode? // MODE
+  targetGroups     String[]        @default([]) // KUMPULAN SASAR: MENENGAH, RENDAH, GURU, BELIA, AWAM
+  vip              String? // VIP TERLIBAT
+  organizedBy      String? // ANJURAN
+  status           OutreachStatus? // STATUS
+  activities       String? // AKTIVITI
+  participantCount Int? // BIL PESERTA
+  teacherCount     Int? // guru
+  address          String?
+  city             String? // city / district
+  state            String? // NEGERI ("Atas Talian" for online)
+  postcode         String?
+  latitude         Float?
+  longitude        Float?
+  notes            String?
+  createdById      String?
+  createdAt        DateTime        @default(now())
+  updatedAt        DateTime        @updatedAt
+
+  @@index([startDate])
+  @@index([state])
+  @@map("outreaches")
+}
