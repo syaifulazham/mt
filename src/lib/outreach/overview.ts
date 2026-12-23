@@ -50,8 +50,6 @@ export async function loadOverviewItems(): Promise<OverviewItem[]> {
       tags: [o.outreachType, o.status ? STATUS_LABEL[o.status] : null].filter((t): t is string => !!t),
       archived: o.status === "CANCELLED",
       details: [
-        ...(o.organizedBy ? [["Anjuran", o.organizedBy] as [string, string]] : []),
-        ...(o.participantCount != null ? [["Peserta", o.participantCount.toLocaleString("en-MY")] as [string, string]] : []),
         ...(o.targetGroups.length ? [["Sasaran", o.targetGroups.join(", ")] as [string, string]] : []),
         ...(o.activities ? [["Aktiviti", o.activities] as [string, string]] : []),
       ],
